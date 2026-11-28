@@ -83,8 +83,9 @@ jobs:
           persist-credentials: false
 
       - name: Swift toolchain
-        # Our own script, not a marketplace action: see its first lines.
-        run: scripts/windows/setup-swift.ps1 -Version swift-6.4.3-release -Build 6.4.3-RELEASE
+        # swift.org's installer, checked against a pinned SHA-256 (no setup action: the repository
+        # allows only SHA-pinned actions, and those use others by tag).
+        run: scripts/windows/install-swift.ps1
 
       - name: Toolchain
         run: |
@@ -121,8 +122,9 @@ jobs:
           persist-credentials: false
 
       - name: Swift toolchain
-        # Our own script, not a marketplace action: see its first lines.
-        run: scripts/windows/setup-swift.ps1 -Version swift-6.4.3-release -Build 6.4.3-RELEASE
+        # swift.org's installer, checked against a pinned SHA-256 (no setup action: the repository
+        # allows only SHA-pinned actions, and those use others by tag).
+        run: scripts/windows/install-swift.ps1
 
       - name: End-to-end flows
         env:
