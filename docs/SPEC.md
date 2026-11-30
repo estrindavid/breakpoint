@@ -38,7 +38,7 @@ Parts meet only through the types named in §7 (`EngineSnapshot`, `AgentEvent`, 
 
 1. **Never interrupt a thought.** A nudge may only appear at an *opportunity* (§2.5): an agent
    just started working, a long command is running, or the user has paused typing while a break
-   is overdue. Never while the user is typing or dragging, and never while a microphone or camera
+   is overdue (in Timer mode, §2.5, the pause in typing alone, once the break is due). Never while the user is typing or dragging, and never while a microphone or camera
    is in use. While the person presents or watches (a display mirrored or kept awake), nothing
    starts by itself and a pause in typing offers nothing (§2.4).
 2. **Quiet by default.** A small nudge first; a full break only when accepted (or auto-started
@@ -240,6 +240,9 @@ mirrored display named first), Breakpoint gets quieter, not silent:
 - offers from an agent run or a long command still appear as the usual small nudge, which starts
   nothing unless the person chooses Start. Keep-awake tools hold the assertion all day, so the
   guard must never stop every offer.
+- In Timer mode (§2.5) a pause in typing is the only opportunity, so only a **mirrored** display
+  drops it; while the display is merely kept awake, a pause still offers the due break, as a plain
+  nudge that never counts down to start by itself.
 The guard is not a pause: the menu bar keeps its due or idle shape. "Why not now?" names it when it
 is what keeps a well-overdue break from a pause in typing (§3.7).
 
@@ -274,6 +277,25 @@ Timers keep accruing during pauses (screen time is real), but a call never turns
 
 ### 2.5 Opportunities and the engine
 
+**Coder mode** (`coderMode`, on or off; off is called **Timer**). One switch in the popover's main
+panel (§3.8) and in Settings → Breaks (§3.9), the same value, taking effect at once.
+- **Coder** (on): everything below. Offers wait for an agent's run to start, a long command, or a
+  pause in typing once a break is well overdue (1.5 × its cadence); the agents show in the popover,
+  on the break screen (the chip, §3.3), on resume cards (§3.5) and on the nudge.
+- **Timer** (off): a plain break timer. Agent and shell events never time, delay or offer a break
+  (`BreakEngine` step 0, `suppress(.timerMode)`; no `longCommand` is raised). A due break is
+  offered at the next pause in typing (`typingPause` at 1 × the cadence), so it still never lands
+  mid-keystroke; strict mode does not apply. Every other guard stays: surfaces, pauses and calls,
+  away, cool-downs, nudge spacing, kind spacing and refusal pacing, typing, pointer and microphone
+  holds, the presenting guard as in §2.4. Nothing shows an agent: no Agents section or footer in
+  the popover, no agent badge, text or tooltip on the mark, no agent chip or needs-you on the break,
+  no resume card, no agent sentence on the nudge, no walk (it follows an agent's run). Sessions and
+  commands are still tracked and hooks stay installed, so switching back is instant. The wind-down
+  card comes at the next pause in typing after the stop time (§2.8).
+- **Default.** A settings file without the key (an earlier version) decodes as on: an update
+  changes no one's breaks. A first launch decides when onboarding ends: on if a tool is connected,
+  else off. Later, the first tool connected (its install check passes) turns it on.
+
 An `Opportunity` has a kind, an optional source and session, a creation time and an expiry
 (creation + 30 s):
 - `agentStarted` — an `agentStarted` event arrived (§2.6).
@@ -281,24 +303,26 @@ An `Opportunity` has a kind, an optional source and session, a creation time and
   name is not on the interactive denylist (`vim nvim vi nano emacs less more man ssh mosh top htop
   btop tmux screen watch tail claude codex cursor-agent agent gemini copilot aider python python3
   node irb psql mysql sqlite3 fzf`, data in Core).
-- `typingPause` — strict mode off, no key press for ≥ 8 s, user present, and some kind's timer is
-  ≥ 1.5 × its cadence. At most one per continuous typing pause.
+- `typingPause` — no key press for ≥ 8 s, user present, and in Coder mode strict mode off and some
+  kind's timer ≥ 1.5 × its cadence; in Timer mode some kind's timer ≥ its cadence. At most one per
+  continuous typing pause.
 - `manual` — the user chose Take a break (bypasses everything below; starts the overlay directly).
 
 `BreakEngine.decide(snapshot, opportunity, now) -> EngineDecision` is a **pure function** of an
 `EngineSnapshot` and a clock. Order:
+0. `suppress(.timerMode)` in Timer mode if the opportunity is not `typingPause`.
 1. `suppress(.surfaceVisible)` if a break overlay, nudge or countdown is showing.
 2. `suppress(.paused(reason))` if any pause reason is active.
 3. `suppress(.away)` if the user is away.
 4. `suppress(.cooldown(until))` / `suppress(.spacing(until))` per §2.4.
-5. `suppress(.strictMode)` if strict mode is on and the opportunity is `typingPause`;
-   `suppress(.presenting(cause))` if the presenting guard is on and the opportunity is
-   `typingPause` (§2.4).
+5. `suppress(.strictMode)` if strict mode is on (Coder mode only) and the opportunity is
+   `typingPause`; `suppress(.presenting(cause))` if the presenting guard is on and the opportunity
+   is `typingPause` (§2.4; in Timer mode only for a mirrored display).
 6. `hold(.typing)` / `hold(.pointer)` if input is busy; `hold(.microphone)` while a microphone is
    on but not yet a call (§2.4).
 7. If `move` is due (and not kind-spaced or held after a breather): `breathe` if the still-time
    slot was refused (declined or ignored) twice in a row; else `walk` if the opportunity's session has expected run ≥ walk threshold; else `move`.
-   For `typingPause` "due" means ≥ 1.5 × cadence.
+   For `typingPause` in Coder mode "due" means ≥ 1.5 × cadence (`BreakEngine.dueFactor`).
 8. Else if `eyes` is due (same rules): `eyes`.
 9. Else `nothing`.
 
@@ -378,7 +402,9 @@ resets the timer.
 
 Off by default. After the user's stop time (e.g. 23:00, on chosen days), at the next
 `agentFinished`, show the wind-down card (§3.6): "It's 23:20." / "You planned to stop at 23:00."
-with **15 more minutes** and **Wrap up**. Each choice of 15 more minutes requires a longer hold
+with **15 more minutes** and **Wrap up**. In Timer mode (§2.5) no finished run brings it: it comes at
+the next pause in typing (≥ 8 s without a key press, present, no break or nudge on screen) after the
+stop time, once per pause. Each choice of 15 more minutes requires a longer hold
 (3 s, then 6 s, then 10 s for every later one that night). Wrap up shows a "Where you left off"
 note built from open agent sessions (project folder + prompt snippet) that the user can copy, and
 sets the `windDownWrappedUp` pause until 05:00.
@@ -827,6 +853,8 @@ once they lift:
 | due, waiting for an opportunity, ≥ 1.5 × cadence | "Waiting for a pause: Claude is idle and you are typing" (quiet ≥ 8 s: "Waiting for your next pause in typing: …") |
 | due, waiting for an opportunity, below 1.5 × cadence | "Waiting for an agent run: Claude is idle" / "Waiting for your next prompt: Claude is working" (strict mode adds "(only during agent runs)") |
 | due, ≥ 1.5 × cadence, presenting guard on | "Waiting for an agent run: Claude is idle and the display is kept awake" / "Waiting for your next prompt: Claude is working and a display is mirrored" |
+| Timer mode (§2.5), due | "Waiting for a pause: you are typing" / "Waiting for your next pause in typing"; never an agent |
+| Timer mode, due, a display mirrored | "Quiet while a display is mirrored" |
 
 ### 3.8 Popover
 
@@ -851,11 +879,24 @@ radius 14. Order top to bottom — status, then the likely action, then detail:
    1 h / until tomorrow). Arrow keys and Return work here.
 4. **Decision line** (only while an `AutoDecision` is undoable, 10 min): "Counted 6 min away as a
    break · Undo" or "Reset timers after 4 min away · Undo".
-5. **Agents:** inset rows 36 pt: source glyph in a 20 pt rounded-square tile, project folder
+5. **Mode switch** (§2.5): one full-width capsule, 30 pt, with two labelled positions, **Coder**
+   (`terminal` glyph) and **Timer** (`timer` glyph), and a glass thumb that slides between them on
+   the system spring (0.32 / 0.86); the label under the thumb is white, the other at 60%, and the
+   white labels are masked by the thumb, so each lights as it passes. Track recessed (black 22%,
+   8% rim); thumb white 15% with a lit top rim and a 1 pt contact shadow. Under it, 8 pt below,
+   one line 12 pt at 60%: "Breaks wait for your agent to start working." / "Breaks come when due, at
+   a pause in typing.", cross-fading (0.2 s). Click a position; keyboard: a focus stop in the
+   popover's order (after Undo), Return or Space switches; VoiceOver: one adjustable element,
+   "Break timing", value the mode and its line. Reduce Motion: the thumb cross-fades (0.2 s);
+   Reduce Transparency: solid track and thumb; Increase Contrast: rims 30% / 60%, labels 75%.
+   Switching never moves the switch: the Agents section and the footer fold away under it (or open)
+   with the popover's height on a spring (0.42 / 0.9), so the popover only grows or shrinks at
+   its bottom edge.
+6. **Agents** (Coder mode only): inset rows 36 pt: source glyph in a 20 pt rounded-square tile, project folder
    13 pt, state chip with text (indigo "working" / amber "needs you" / grey "idle"), elapsed time
    right-aligned in monospaced digits. Running long commands appear here too. At most 4 rows,
    then "+N more".
-6. **Totals** (about 100 pt, no card): the section label is the period, "Today" while everything
+7. **Totals** (about 100 pt, no card): the section label is the period, "Today" while everything
    recorded is from today's Breakpoint day, then "Since Nov 16" (with the year once it is another
    year). Below it, three figures side by side, each a number over a short label so it reads as a
    phrase: **"74 min" moving · "26" stretches · "61" eye rests** (§2.7). Numbers SF Pro Rounded
@@ -913,9 +954,10 @@ Accessibility access).
 | Breaks | Preset cards Gentle / Balanced / Frequent | `preset` · balanced |
 | Breaks | "Offer an eye rest after [20 ⌄] min of screen time" | `eyesEveryMinutes` · 20 (10–60) |
 | Breaks | "Offer a stretch after [50 ⌄] min without moving" | `moveEveryMinutes` · 50 (20–120) |
-| Breaks | "Offer a walk when {agent}'s run is likely over [8 ⌄] min" | `walkThresholdMinutes` · 8 (5–20) |
+| Breaks | "Offer a walk when {agent}'s run is likely over [8 ⌄] min" (Coder mode only) | `walkThresholdMinutes` · 8 (5–20) |
+| Breaks | Coder mode — "Breaks wait for your agent or a long command to start. Also in the menu-bar panel." Off: "Off: breaks come when due, at a pause in typing. Also in the menu-bar panel." (§2.5) | `coderMode` · on (see §2.5, Default) |
 | Breaks | Start eye rests by themselves — "A 10-second countdown runs first; typing, clicking or scrolling cancels it." | `autoStartEyes` · on |
-| Breaks | Only during agent runs — "Breakpoint offers breaks only when an agent or long command starts, never when you pause typing." | `strictAgentOnly` · off |
+| Breaks | Only during agent runs (Coder mode only) — "Breakpoint offers breaks only when an agent or long command starts, never when you pause typing." | `strictAgentOnly` · off |
 | Breaks | Show the full break on every display — "Otherwise other displays show the blurred backdrop and a small timer." | `fullBreakOnAllDisplays` · off |
 | Breaks | Preview nudge · Preview break buttons | — |
 | Routine | I have a resistance band — "Band routines join the rotation." | `hasBand` · off |
@@ -1212,6 +1254,7 @@ entrance; continuous animations (rings, aurora, pulses, breathing) are exempt.
 | Pop-up out (action) / withdraw | Settles to 96% towards the top edge and fades, 0.2 s ease-out |
 | Nudge → countdown chip | The card becomes the chip (§3.2), 0.8 s |
 | Nudge subtitle swap on hover | 0.2 s cross-fade after a 300 ms rest |
+| Popover mode switch (§3.8) | Thumb slides, spring 0.32 / 0.86; caption 0.2 s cross-fade; Coder mode's sections fold, spring 0.42 / 0.9. Reduce Motion: 0.2 s cross-fades |
 | Digit roll | 0.25 s per change |
 | Brand mark arrival (onboarding Welcome, About) | Slides 6 pt in from the leading edge and settles, spring 0.35/0.8 |
 | Overlay entrance | See table below (≈ 1.55 s) |
@@ -1727,6 +1770,7 @@ On Windows the same files live in `%LOCALAPPDATA%\Breakpoint\` (never roamed), a
   toast; the time rim (running, held, Reduce Motion) on the resume card, away note and toast;
   wind-down (card, holding, note); the update prompt (offer, installing, failed, hover, rim) and
   Settings → About in each update state; popover (normal, paused, decision line, the "Why not now?" line;
+  Coder and Timer mode, also over light glass, the mode switch in every state and its keyboard focus;
   totals after the first break, on the first day, a week in, a month in and with very large
   numbers); the menu-bar mark's movements as key-frame strips on light, dark and tinted bars;
   every settings pane; every onboarding page, the Connect step's rows (installing, connected, a failed install check) and the ✓ hop; every step of the tour (§3.12) with its coach line, the tour in place as a film, and every first-use hint on its surface (`hints/…`). Each in Reduce Transparency and Increase Contrast; system-following
