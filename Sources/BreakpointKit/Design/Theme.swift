@@ -298,7 +298,8 @@ public enum Theme {
         public static let popoverTotalsMovingColumn: CGFloat = 114
         public static let popoverTotalsNumberHeight: CGFloat = 32
         /// The mode pill (Coder / Timer, §3.8): two 30 × 24 pt segments inside a 2 pt inset, so the
-        /// pill is 64 × 28 pt, the top bar's height. Its tooltip wraps at this width.
+        /// pill is 64 × 28 pt, the top bar's height. Its tooltip's content wraps at this width (the
+        /// card, with its padding, then just fits between the pill's trailing edge and the popover's).
         public static let modePillSegment = CGSize(width: 30, height: 24)
         public static let modePillInset: CGFloat = 2
         public static let modeTooltipMaxWidth: CGFloat = 236

@@ -868,10 +868,11 @@ radius 14. Order top to bottom — status, then the likely action, then detail:
    (indigo 48% over the glass, its tint fading as it travels), in Timer it is neutral glass; and
    the panel itself differs (Agents in Coder only). No caption line. Track recessed (black 22%, 8%
    rim); thumb white 15% with a lit top rim and a 1 pt contact shadow. **Hover:** after the pointer
-   rests 0.4 s on a segment, a small tooltip in our own style (dark card, radius 10) fades in 4 pt
-   under the pill, right-aligned to it and drawn over the panel without moving it: the mode's name
-   in bold, " · ", its sentence ("**Coder** · Breaks wait for your agent to start working." /
-   "**Timer** · Breaks come when due, at a pause in typing."); moving to the other segment swaps
+   rests 0.4 s on a segment, a small tooltip in our own style (dark card, radius 10, padding 14 × 10)
+   fades in 8 pt under the pill, right-aligned to it and drawn over the panel without moving it:
+   the mode's glyph, 8 pt, its name in bold (13 pt semibold), and under the name its sentence
+   (13 pt, 2 pt line spacing, wrapping at 236 pt): "**Coder**" / "Breaks wait for your agent to
+   start working.", "**Timer**" / "Breaks come when due, at a pause in typing."; moving to the other segment swaps
    it at once; leaving fades it (0.2 s). `.help` carries the same words. **Keyboard:** a focus stop
    just before the gear; Return or Space switches; while focused the current mode's tooltip shows.
    **VoiceOver:** one adjustable element, "Break timing", value the mode and its sentence. Reduce

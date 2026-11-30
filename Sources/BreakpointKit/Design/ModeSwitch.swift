@@ -173,7 +173,7 @@ public struct ModeSwitch: View {
                 .fixedSize()
                 .opacity(opacity)
                 // Just under the pill, settling 2 pt down as it fades in.
-                .offset(y: Self.size.height + Theme.Spacing.xxs - (traits.reduceMotion ? 0 : (1 - opacity) * 2))
+                .offset(y: Self.size.height + Theme.Spacing.xs - (traits.reduceMotion ? 0 : (1 - opacity) * 2))
                 .transition(.opacity)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -222,8 +222,8 @@ struct ModeSwitchThumb: View {
     }
 }
 
-/// The pill's tooltip, in the design system's own style: a small dark glass card with the mode's
-/// name in bold and its one sentence ("**Coder** · Breaks wait for your agent to start working.").
+/// The pill's tooltip, in the design system's own style: a small dark card, 14 × 10 pt padding, the
+/// mode's glyph, its name in bold and, under the name, its one sentence (13 pt, 2 pt line spacing).
 public struct ModeTooltip: View {
     private let mode: PopoverModel.Mode
     private let traits = DesignTraits()
@@ -232,22 +232,28 @@ public struct ModeTooltip: View {
 
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.tooltip, style: .continuous)
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
             Image(systemName: mode.symbol)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(mode == .coder ? Theme.Colors.indigoLight : Color.white.opacity(0.85))
                 .accessibilityHidden(true)
-            (Text(mode.title).font(Theme.Typography.bodySemibold).foregroundColor(.white)
-                + Text(" · ").foregroundColor(Color.white.opacity(traits.secondaryOpacity))
-                + Text(mode.caption).foregroundColor(Theme.Colors.white(traits.increaseContrast ? .title : .body)))
-                .font(Theme.Typography.detail)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(mode.title)
+                    .font(Theme.Typography.bodySemibold)
+                    .foregroundStyle(Color.white)
+                Text(mode.caption)
+                    .font(Theme.Typography.body)
+                    .lineSpacing(2)
+                    .foregroundStyle(Theme.Colors.white(traits.increaseContrast ? .title : .body))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(maxWidth: Theme.Layout.modeTooltipMaxWidth, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        // A set width, so the sentence wraps the same way however the card is measured.
+        .frame(width: Theme.Layout.modeTooltipMaxWidth, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background {
-            shape.fill(traits.reduceTransparency ? Theme.Colors.solidPopup : Color(hex: 0x262B35).opacity(0.97))
+            shape.fill(traits.reduceTransparency ? Theme.Colors.solidPopup : Color(hex: 0x262B35))
                 .overlay(shape.strokeBorder(Color.white.opacity(traits.increaseContrast ? 0.45 : 0.14), lineWidth: 1))
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
         }
