@@ -7,9 +7,9 @@ import Foundation
 ///
 /// Top to bottom: the top bar (mark, name, menu button); the status block (ring, caption, big
 /// value, detail, "Why not now?"); Take a break ▾ / Pause ▾ (or Resume now); the automatic
-/// decision with Undo; the mode switch (Coder / Timer) and its caption; in Coder mode, Agents;
-/// all-time totals; in Coder mode, the footer; the tour's strip or the first-use hint. The switch
-/// is two capsules here, without the macOS thumb's slide.
+/// decision with Undo; in Coder mode, Agents; all-time totals; in Coder mode, the footer; the
+/// tour's strip or the first-use hint. The top bar carries the mode pill (Coder / Timer) beside the
+/// menu button: drawn at rest here, without the macOS thumb's slide or its hover tooltip.
 @MainActor
 public enum FlyoutView {
     public static let width: Float = Theme.Size.popoverWidth
@@ -58,6 +58,7 @@ public enum FlyoutView {
             if let controls {
                 let gear = RectF(x: width - padding - 26, y: y + 1, width: 26, height: 26)
                 iconButton(canvas, controls, id: "gear", gear, symbol: "gearshape") { handlers.menu(gear) }
+                modePill(canvas, controls, state, right: gear.x - 6, y: y, handlers: handlers)
             }
         }
         y += 28
@@ -137,23 +138,6 @@ public enum FlyoutView {
             }
             y += height
         }
-
-        // The mode switch: Coder / Timer, and what the current one does.
-        y += Theme.Spacing.m
-        let mode = PopoverModel.mode(state)
-        if let canvas, let controls {
-            for (index, candidate) in PopoverModel.Mode.allCases.enumerated() {
-                let rect = RectF(x: x + Float(index) * (half + Theme.Spacing.xs), y: y, width: half, height: Theme.Size.buttonHeight)
-                controls.button(canvas, id: "mode-\(candidate.title)", rect, candidate.title,
-                                role: candidate == mode ? .primary : .quiet) {
-                    if candidate != mode { handlers.setCoderMode(candidate.isCoder) }
-                }
-            }
-        }
-        y += Theme.Size.buttonHeight + Theme.Spacing.xs
-        let modeCaptionSize = Canvas.measure(mode.caption, style: Theme.Typography.detailWrapped, width: inner - 8)
-        canvas?.text(mode.caption, at: PointF(x: x + 4, y: y), width: inner - 8, style: Theme.Typography.detailWrapped, secondary)
-        y += modeCaptionSize.height
 
         // Agents (Coder mode only).
         let showsAgents = PopoverModel.showsAgents(state)
@@ -378,6 +362,33 @@ public enum FlyoutView {
 
     private static func unitStyle(_ scale: Float) -> TextStyle {
         TextStyle(size: (15 * scale).rounded(), weight: 600)
+    }
+
+    /// The mode pill (SPEC §3.8): two 30 × 24 segments, terminal | timer, in a 64 × 28 capsule ending
+    /// at `right`. The selected glyph sits white on the thumb (indigo in Coder, neutral in Timer);
+    /// the other is dim.
+    private static func modePill(_ canvas: Canvas, _ controls: Controls, _ state: AppState, right: Float, y: Float,
+                                 handlers: Handlers) {
+        let mode = PopoverModel.mode(state)
+        let pill = RectF(x: right - 64, y: y, width: 64, height: 28)
+        canvas.fill(pill, radius: 14, Colour.black.opacity(0.22))
+        canvas.stroke(pill, radius: 14, width: 1, Colour.white.opacity(0.08))
+        for (index, candidate) in PopoverModel.Mode.allCases.enumerated() {
+            let id = "mode-\(candidate.title)"
+            let rect = RectF(x: pill.x + 2 + Float(index) * 30, y: pill.y + 2, width: 30, height: 24)
+            if candidate == mode {
+                canvas.fill(rect, radius: 12, candidate.isCoder ? Theme.Palette.indigo.opacity(0.55) : Colour.white.opacity(0.15))
+                canvas.stroke(rect, radius: 12, width: 1, Colour.white.opacity(0.30))
+            }
+            let opacity: Float = candidate == mode ? 1 : (controls.isHovered(id) ? 0.7 : 0.45)
+            Glyphs.draw(candidate.symbol, on: canvas, centre: PointF(x: rect.midX, y: rect.midY), size: 13, Colour.white.opacity(opacity))
+            controls.region(id, rect, focusable: true) {
+                if candidate != mode { handlers.setCoderMode(candidate.isCoder) }
+            }
+            if controls.isFocusVisible(id) {
+                canvas.stroke(rect.insetBy(-2, -2), radius: 14, width: 2, controls.look.accent)
+            }
+        }
     }
 
     /// A capsule button with a chevron after its title (it opens a menu).
