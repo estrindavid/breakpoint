@@ -77,6 +77,12 @@ enum SettingsPanes {
         }
 
         page.section("When breaks start") { rows in
+            toggle(&rows, handlers, model, \.coderMode, id: "coderMode", title: "Coder mode",
+                   description: model.state.settings.coderMode
+                       ? "Breaks wait for your agent or a long command to start. Also in the tray flyout."
+                       : "Off: breaks come when due, at a pause in typing. Also in the tray flyout.",
+                   symbol: "terminal")
+            rows.divider()
             toggle(&rows, handlers, model, \.autoStartEyes, id: "autoStartEyes", title: "Start eye rests by themselves",
                    description: "A 10-second countdown runs first; typing, clicking or scrolling cancels it.", symbol: "eye")
             rows.divider()

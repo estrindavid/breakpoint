@@ -252,6 +252,7 @@ flow_launch_and_onboarding() {
   wait_idle_integrations
   expect_match "Install again, once the hooks reach the app, connects it" "$(q '.integrations.cursor.status')" "^connected"
   dbg action complete-onboarding
+  expect "a tool connected in onboarding: Coder mode" "$(q .mode)" "coder"
   sleep 0.3
   expect "onboarding completed and saved" "$(jq -r .hasCompletedOnboarding "$BREAKPOINT_HOME/$DATA_REL/settings.json")" "true"
   expect "finishing onboarding offers the one-minute tour" "$(q .tour.step)" "offer"
@@ -265,6 +266,9 @@ flow_tour() {
   # 1. First launch: onboarding ends with the offer under the mark; nothing else is on screen.
   flow "tour: offered once after onboarding" tour-offer 0
   dbg action complete-onboarding
+  # No tool was connected in onboarding, so it ends in Timer mode; this person's agent sends
+  # events all the same, as with a tool connected: Coder mode (SPEC §2.5).
+  dbg settings '{"coderMode": true}'
   sleep 0.3
   expect "the offer is the tour's first card" "$(q .tour.step)" "offer"
   expect "no progress dots on the offer" "$(q .tour.progress)" "null"
@@ -915,6 +919,76 @@ flow_wind_down() {
   dbg action wind-down-wrap-up
   expect_match "Wrap up shows where you left off" "$(q '.cards[] | select(.kind=="windDown") | .text')" "alpha — write the changelog"
   expect_match "Wrap up pauses until morning" "$(q .paused)" "^Paused"
+  end_flow
+}
+
+flow_timer_mode() {
+  # Coder mode off (Timer, SPEC §2.5): agents never time a break; a pause in typing offers it.
+  flow "timer mode: coder mode off" timermode
+  expect "an existing user's settings keep Coder mode" "$(q .mode)" "coder"
+  expect "the pill's tooltip says what Coder does" "$(q .popover.mode.tooltip)" "Coder · Breaks wait for your agent to start working."
+  emit agentStarted --source claude-code --session s1 --cwd /work/alpha
+  expect "Coder mode: the popover lists the agent" "$(q '.popover.agents | join(",")')" "alpha"
+  emit agentFinished --source claude-code --session s1
+  dbg settings '{"coderMode": false}'
+  expect "debug state shows the mode" "$(q '"\(.mode) \(.settings.coderMode)"')" "timer false"
+  expect "the popover's pill shows Timer, with the timer glyph" "$(q '"\(.popover.mode.title) \(.popover.mode.symbol)"')" "Timer timer"
+  expect "its tooltip says what it does" "$(q .popover.mode.tooltip)" "Timer · Breaks come when due, at a pause in typing."
+  expect "the popover has no agents" "$(q .popover.agents)" "null"
+  expect "the setting is saved" "$(jq -r .coderMode "$BREAKPOINT_HOME/$DATA_REL/settings.json")" "false"
+  # A stretch is due (50.8 min of 50), well below 1.5 × its cadence.
+  dbg timers 600 3050
+  dbg input key
+  emit agentStarted --source claude-code --session s1 --title "add tests"
+  expect "an agent starting holds nothing" "$(q .held)" "null"
+  dbg advance 3
+  expect "an agent starting offers nothing" "$(q .nudge)" "null"
+  expect "the agent is still tracked" "$(q '[.sessions[] | select(.state=="working")] | length')" "1"
+  expect "the menu bar shows no agent" "$(q .menuBar.badge)" "none"
+  expect_match "why not now names the pause, never the agent" "$(q .whyNotNow)" "^Waiting for (a pause: you are typing|your next pause in typing)$"
+  dbg advance 6
+  expect "a pause in typing offers the due stretch" "$(q '"\(.nudge.kind) \(.nudge.opportunity)"')" "move typingPause"
+  expect_match "the nudge says how long since you moved, not who is working" "$(q .nudge.subtitle)" "since you moved$"
+  dbg action accept
+  expect_match "the break shows the time, not the agent" "$(q .break.chip)" "^[0-9]{1,2}[:.][0-9]{2}"
+  emit agentNeedsUser --source claude-code --session s1 --detail permission_prompt
+  expect "an agent needing you does not reach the break" "$(q .break.needsYou)" "false"
+  expect "no chime" "$(q '.sounds | length')" "0"
+  dbg advance 121
+  expect "the stretch completes" "$(q '.history[-1] | "\(.kind) \(.outcome)"')" "move completed"
+  expect "no resume card after it" "$(q '[.cards[] | select(.kind=="resume")] | length')" "0"
+  # A long command times nothing either.
+  emit commandStarted --source shell --session 4242 --title "swift test"
+  dbg advance 25
+  expect "a long command offers nothing" "$(q .nudge)" "null"
+  emit commandFinished --source shell --session 4242 --title swift --exit-code 0
+  # Back on: instant, the agent tracked all along reappears.
+  dbg settings '{"coderMode": true}'
+  expect "Coder mode again: the popover lists the agent" "$(q '.popover.agents | join(",")')" "alpha"
+  expect "the menu bar shows the agent needing you" "$(q .menuBar.badge)" "needsYou"
+  dbg settings '{"coderMode": false}'
+  # Wind-down: no finished run brings it; a pause in typing after the stop time does.
+  dbg settings '{"windDownEnabled": true, "stopTime": "23:00"}'
+  dbg jump 23:20
+  dbg advance 1
+  expect "past the stop time, at a pause in typing: the wind-down card" "$(q '[.cards[] | select(.kind=="windDown")] | length')" "1"
+  dbg action wind-down-extend
+  dbg advance 900
+  dbg input key
+  dbg advance 2
+  expect "15 min later, typing: no card yet" "$(q '[.cards[] | select(.kind=="windDown")] | length')" "0"
+  dbg advance 8
+  expect "the next pause in typing shows it again" "$(q '[.cards[] | select(.kind=="windDown")] | length')" "1"
+  expect_match "with the longer hold" "$(q '.cards[] | select(.kind=="windDown") | .text')" "hold 6 s$"
+  end_flow
+
+  # A first launch with no tool connected ends onboarding in Timer mode; connecting one turns
+  # Coder mode on.
+  flow "timer mode: chosen at the end of onboarding" timerfirst 0
+  dbg action complete-onboarding
+  expect "no tool connected: Timer" "$(q .mode)" "timer"
+  dbg settings '{"coderMode": true}'
+  expect "the switch turns it back on" "$(q .mode)" "coder"
   end_flow
 }
 
@@ -1736,6 +1810,9 @@ flow_hints_after_tour() {
   flow "hints after the tour" hints-tour 0
   dbg jump 12:00
   dbg action complete-onboarding
+  # No tool was connected in onboarding, so it ends in Timer mode; this person's agent sends
+  # events all the same, as with a tool connected: Coder mode (SPEC §2.5).
+  dbg settings '{"coderMode": true}'
   sleep 0.3
   for step in next next; do dbg tour $step; done
   dbg action accept
@@ -1795,6 +1872,9 @@ flow_hints_after_skipped_tour() {
   flow "hints after a skipped tour" hints-skip 0
   dbg jump 12:00
   dbg action complete-onboarding
+  # No tool was connected in onboarding, so it ends in Timer mode; this person's agent sends
+  # events all the same, as with a tool connected: Coder mode (SPEC §2.5).
+  dbg settings '{"coderMode": true}'
   sleep 0.3
   dbg tour skip
   expect "Not now on the offer" "$(q .settings.tourStatus)" "declined"
@@ -1983,7 +2063,7 @@ flow_status_line() {
   end_flow
 }
 
-ALL=(launch_and_onboarding tour hints_after_tour hints_after_skipped_tour hints_existing_user popover sessions offers breaks walk walk_ended_early counted saying_no away resume_keeps_needs_you calls presenting dictation commands wind_down settings cursor_relay
+ALL=(launch_and_onboarding tour hints_after_tour hints_after_skipped_tour hints_existing_user popover sessions offers breaks walk walk_ended_early counted saying_no away resume_keeps_needs_you calls presenting dictation commands wind_down timer_mode settings cursor_relay
      malformed integrations delete_all second_copy occupied_socket signals
      resume_outcome resume_background resume_needs_you_goes resume_commands totals charm updates
      update_install update_reopened update_automatic install_script routines pacing status_line)

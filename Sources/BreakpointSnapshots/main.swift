@@ -13,6 +13,8 @@ import BreakpointKit
 //     (buttons under a pointer, frame by frame; see ControlsFilm.swift)
 //   BreakpointSnapshots --rim-film|--rim-still …   (the cards' time rim frame by frame; CardRimFilm.swift)
 //   BreakpointSnapshots --overlay-film NAME|list [--at SECONDS --png FILE]   (OverlayFilm.swift)
+//   BreakpointSnapshots --mode-film [reduce-motion] | --mode-still SECONDS OUT.png | --mode-strip DIR
+//     (the popover's Coder / Timer switch in motion; ModeSwitchFilm.swift)
 //   BreakpointSnapshots --tour-film | --tour-still SECONDS OUT.png | --tour-strip DIR   (TourFilm.swift)
 // FILTERs are substrings matched against snapshot names ("design/", "nudge"); with none, all render.
 // Prints each file written. Exits non-zero on any failure.
@@ -22,6 +24,7 @@ func registry() -> [Snapshot] {
     DesignSnapshots.all
         + BreakSnapshots.all
         + MenuBarSnapshots.all
+        + ModeSwitchSnapshots.all
         + SettingsSnapshots.all
         + OnboardingSnapshots.all
         + GlassSnapshots.all
@@ -57,6 +60,7 @@ func run() -> Int32 {
     if let status = GlassFilm.run(args) { return status }
     if let status = ControlsFilm.run(args) { return status }
     if let status = CardRimFilm.run(args) { return status }
+    if let status = ModeSwitchFilm.run(args) { return status }
     if let i = args.firstIndex(of: "--overlay-film") {
         return OverlayFilm.run(Array(args[(i + 1)...]))
     }

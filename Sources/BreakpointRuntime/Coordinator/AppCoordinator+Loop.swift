@@ -50,6 +50,10 @@ extension AppCoordinator {
         // Eye-rest auto-start ladder (§3.1).
         advanceAutoStart(sample: sample, now: now)
 
+        // Timer mode: the wind-down card comes at a pause in typing after the stop time, since no
+        // finished agent run will bring it (§2.8).
+        offerWindDownAtTypingPause(sample: sample, now: now)
+
         // Non-event opportunities and held ones (§2.5).
         for opportunity in detector.evaluate(snapshot(now: now), now: now) {
             evaluate(opportunity, now: now)
@@ -216,7 +220,8 @@ extension AppCoordinator {
         if breakSession != nil { return }
         completionMoment = nil
         endNudge(nil, now: now)
-        let sourceSession = snapshot(now: now).session(opportunity?.sessionKey)
+        // Timer mode: no agent is named on the break (no chip, no walk tied to a run).
+        let sourceSession = !settings.coderMode ? nil : snapshot(now: now).session(opportunity?.sessionKey)
             ?? tracker.sessionsByUrgency.first { $0.state != .idle }
         let expectedRun = sourceSession.map { tracker.expectedRunLength(for: $0.source) }
         let pick = drawRotation(kind, isPreview: isPreview)
@@ -349,12 +354,17 @@ extension AppCoordinator {
         publish(now: now)
     }
 
-    /// Reacts to session transitions: needs-you, finished runs, wind-down.
+    /// Reacts to session transitions: needs-you, finished runs, wind-down. In Timer mode (Coder
+    /// mode off) sessions are still tracked, so switching back is instant, but nothing here reaches
+    /// the screen: no withdrawn nudge, no needs-you on the break, no resume card, no wind-down from
+    /// a finished run (SPEC §2.5, §2.6).
     func apply(_ update: TrackerUpdate, now: Date) {
+        let usesAgents = settings.coderMode
         for transition in update.transitions {
             switch transition {
             case .needsUser(let key):
                 dropHeldOpportunity(for: key)
+                guard usesAgents else { break }
                 interruptTour(.needsYou, now: now)
                 withdrawNudge(now: now)
                 if var session = breakSession {
@@ -375,7 +385,7 @@ extension AppCoordinator {
                 if case .finished = ending { runFinishedSincePublish = true }
                 // Whoever answered the agent is back: its needs-you row is stale (SPEC §3.5).
                 withdrawNeedsYou(key)
-                if ending != .cancelled {
+                if ending != .cancelled, usesAgents {
                     queueForResumeCard(key)
                     if WindDownPolicy.shouldOfferCard(windDown, settings: settings, now: now, calendar: calendar) {
                         showWindDownCard(now: now)
@@ -390,7 +400,7 @@ extension AppCoordinator {
                     heldOpportunity = nil
                 }
                 // A long command that ended during a break or while away goes on the resume card.
-                if let result, ResumeFacts.commandIsWorthShowing(result), breakSession != nil || presence.status.isAway {
+                if usesAgents, let result, ResumeFacts.commandIsWorthShowing(result), breakSession != nil || presence.status.isAway {
                     let key = SessionKey(source: .shell, sessionID: command.shellPID)
                     finishedCommands[key] = ResumeFacts.command(command, result: result)
                     queueForResumeCard(key)
@@ -546,6 +556,17 @@ extension AppCoordinator {
                 : HintCopy.resumeCard
         }
         cards.append(CardState(content: .resume(content), createdAt: now))
+    }
+
+    /// Timer mode (§2.8): once per pause in typing (re-armed by a key press), after the stop time,
+    /// while present and with no break or nudge on screen.
+    private func offerWindDownAtTypingPause(sample: InputSample, now: Date) {
+        if sample.secondsSinceKey < Timing.typingPauseQuiet { windDownPauseArmed = true }
+        guard !settings.coderMode, windDownPauseArmed, sample.secondsSinceKey >= Timing.typingPauseQuiet,
+              !presence.status.isAway, breakSession == nil, nudge == nil,
+              WindDownPolicy.shouldOfferCard(windDown, settings: settings, now: now, calendar: calendar) else { return }
+        windDownPauseArmed = false
+        showWindDownCard(now: now)
     }
 
     func showWindDownCard(now: Date) {

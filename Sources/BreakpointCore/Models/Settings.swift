@@ -69,6 +69,13 @@ public struct Settings: Codable, Equatable, Hashable, Sendable {
     public var version: Int = Settings.currentVersion
 
     // Breaks
+    /// Coder mode (SPEC §2.5, §3.8): on, offers wait for an agent run, a long command or an
+    /// overdue pause in typing, and the agents show everywhere; off (Timer), a due break is
+    /// offered at the next pause in typing and agent events are not used. A file from a version
+    /// without this key belongs to someone who already uses Breakpoint, whose breaks have always
+    /// followed their agents, so it decodes as on; a first launch decides when onboarding ends
+    /// (on if a tool is connected, else off).
+    public var coderMode: Bool = true
     public var preset: CadencePreset = .balanced
     /// 10–60.
     public var eyesEveryMinutes: Int = 20
@@ -200,7 +207,7 @@ public struct Settings: Codable, Equatable, Hashable, Sendable {
     // MARK: Codable (tolerant)
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case version, preset, eyesEveryMinutes, moveEveryMinutes, walkThresholdMinutes, autoStartEyes,
+        case version, coderMode, preset, eyesEveryMinutes, moveEveryMinutes, walkThresholdMinutes, autoStartEyes,
              strictAgentOnly, fullBreakOnAllDisplays, hasBand, airpodsMovementCheck, excludedRoutines,
              pauseForMicrophone,
              pauseForCamera, awayThresholdMinutes, windDownEnabled, stopTime, stopDays, escalatingHold,
@@ -217,6 +224,8 @@ public struct Settings: Codable, Equatable, Hashable, Sendable {
         }
         let d = Settings()
         version = value(.version, d.version)
+        // Without the key (a version before Coder mode): on, so an update changes nothing.
+        coderMode = value(.coderMode, true)
         preset = value(.preset, d.preset)
         eyesEveryMinutes = value(.eyesEveryMinutes, d.eyesEveryMinutes)
         moveEveryMinutes = value(.moveEveryMinutes, d.moveEveryMinutes)

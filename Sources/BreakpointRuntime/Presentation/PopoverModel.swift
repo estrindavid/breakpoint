@@ -113,6 +113,42 @@ public enum PopoverModel {
         return length < 60 ? "\(Int(length)) sec" : "\(Int(length / 60)) min"
     }
 
+    // MARK: Mode (Coder / Timer)
+
+    /// The two segments of the mode pill in the popover's top bar (SPEC §3.8), first to last.
+    public enum Mode: CaseIterable, Equatable, Sendable {
+        case coder, timer
+
+        public init(coderMode: Bool) { self = coderMode ? .coder : .timer }
+
+        public var isCoder: Bool { self == .coder }
+        /// The position's label.
+        public var title: String { self == .coder ? "Coder" : "Timer" }
+        /// The position's glyph (an SF Symbol name; Windows maps it in `Glyphs`).
+        public var symbol: String { self == .coder ? "terminal" : "timer" }
+        /// What this mode does, in plain words (the pill's tooltip, VoiceOver, debug state).
+        public var caption: String {
+            self == .coder ? "Breaks wait for your agent to start working." : "Breaks come when due, at a pause in typing."
+        }
+        /// The other position.
+        public var toggled: Mode { self == .coder ? .timer : .coder }
+    }
+
+    public static func mode(_ state: AppState) -> Mode { Mode(coderMode: state.settings.coderMode) }
+
+    /// The pill's tooltip and `.help`: "Coder · Breaks wait for your agent to start working."
+    public static func modeTooltip(_ mode: Mode) -> String { "\(mode.title) · \(mode.caption)" }
+
+    /// The switch's name for VoiceOver; its value is the position's title.
+    public static let modeAccessibilityLabel = "Break timing"
+    /// VoiceOver hint: what activating it does.
+    public static func modeAccessibilityHint(_ state: AppState) -> String {
+        "Switches to \(mode(state).toggled.title). \(mode(state).toggled.caption)"
+    }
+
+    /// The Agents section shows only in Coder mode (SPEC §3.8).
+    public static func showsAgents(_ state: AppState) -> Bool { state.settings.coderMode }
+
     // MARK: Agents
 
     public struct AgentRow: Identifiable, Equatable {

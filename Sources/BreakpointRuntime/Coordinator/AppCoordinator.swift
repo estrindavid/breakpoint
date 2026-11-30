@@ -55,6 +55,8 @@ public final class AppCoordinator {
     var stretchHeldUntil: Date?
     var currentDecision: AutoDecision?
     var windDown: WindDownState
+    /// Timer mode: a key press since the wind-down card was last offered at a pause in typing (§2.8).
+    var windDownPauseArmed = true
     var nudge: NudgeState?
     /// When the eye-rest auto-start countdown reaches 0.
     var autoStartDeadline: Date?

@@ -11,7 +11,7 @@ extension Theme {
         public enum Moment: Sendable, CaseIterable {
             case popupIn, popupOutTimeout, popupOutAction, subtitleSwap, digitRoll, markArrival,
                  agentChipColor, moveStep, ringReset, windDownRelease, connectedFlash, nudgeStartExit,
-                 ambientWake
+                 ambientWake, modeSwitch, modeFold
         }
 
         /// The animation for `moment`, or the Reduce Motion substitute.
@@ -33,6 +33,8 @@ extension Theme {
             case .connectedFlash: return .easeOut(duration: connectedFlashDuration)
             case .nudgeStartExit: return .easeOut(duration: nudgeStartExitDuration)
             case .ambientWake: return .easeOut(duration: ambientWakeDuration)
+            case .modeSwitch: return modeSwitch
+            case .modeFold: return modeFold
             }
         }
 
@@ -126,6 +128,20 @@ extension Theme {
         public static let windDownReleaseDuration: TimeInterval = 0.3
         /// Card grows into the note: spring 0.45 / 0.85.
         public static let cardGrow = Animation.spring(response: 0.45, dampingFraction: 0.85)
+
+        // The popover's mode pill (Coder / Timer, SPEC §3.8)
+        /// The thumb slides on the system's spring (response 0.32 s, damping 0.86: settled by
+        /// about 0.45 s, no visible overshoot); the glyphs brighten and dim as it passes and its
+        /// agent tint fades. Reduce Motion: the thumb cross-fades between the segments (0.2 s).
+        public static let modeSwitchResponse: Double = 0.32
+        public static let modeSwitchDamping: Double = 0.86
+        public static let modeSwitch = Animation.spring(response: modeSwitchResponse, dampingFraction: modeSwitchDamping)
+        /// The Agents section folding away or opening: the popover's height follows on a slightly
+        /// slower spring, so nothing jumps.
+        /// The pill's tooltip comes up after the pointer rests this long on a segment (0.2 s fade).
+        public static let modeTooltipDelay: TimeInterval = 0.4
+        public static let modeFoldResponse: Double = 0.42
+        public static let modeFold = Animation.spring(response: modeFoldResponse, dampingFraction: 0.9)
 
         // Settings
         /// An install verified: the row's ✓ pill flashes mint, 0.4 s.

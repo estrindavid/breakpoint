@@ -37,13 +37,16 @@ public enum WaitReason: Equatable, Hashable, Sendable {
             case agentRun
             /// "Only during agent runs" is on.
             case agentRunOnly
+            /// Timer mode, a display mirrored: nothing offers it until the mirroring ends.
+            case presentingEnds
         }
 
         public var due: BreakKind
         public var next: Next
         /// A key was pressed within the typing-pause quiet time.
         public var typing: Bool
-        /// The most urgent agent: its name and state; `nil` when no session is tracked.
+        /// The most urgent agent: its name and state; `nil` when no session is tracked, and always
+        /// in Timer mode (agents are not used then).
         public var agent: AgentFact?
         /// The presenting guard, when it is the reason a pause in typing would not offer the break
         /// (SPEC §2.4): only an agent run can, until the display is no longer mirrored or kept awake.
@@ -84,12 +87,13 @@ public enum WaitReason: Equatable, Hashable, Sendable {
 public enum WhyNotNow {
     /// Why no nudge is showing at `now`.
     /// - `held`: the opportunity the typing guard is holding, if any (it is what the engine is
-    ///   actually deciding on).
+    ///   actually deciding on). Otherwise the engine is asked about an agent starting now, or, in
+    ///   Timer mode, about a pause in typing (the only opportunity there).
     /// - `onBreak`: the overlay is up (a visible surface is otherwise a nudge or countdown).
     public static func explain(_ snapshot: EngineSnapshot, held: Opportunity?, onBreak: Bool, now: Date) -> WaitReason {
         if onBreak { return .onBreak }
         let candidate = held.flatMap { $0.isExpired(at: now) ? nil : $0 }
-            ?? Opportunity(kind: .agentStarted, createdAt: now)
+            ?? Opportunity(kind: snapshot.settings.coderMode ? .agentStarted : .typingPause, createdAt: now)
         let isHeld = held != nil && candidate.id == held?.id
         let decision = BreakEngine.decide(snapshot, opportunity: candidate, now: now)
         switch decision {
@@ -118,7 +122,7 @@ public enum WhyNotNow {
         case .offer(let offer):
             // Held and now quiet: the next tick offers it.
             return isHeld ? .offering : waiting(snapshot, due: offer.kind)
-        case .nothing:
+        case .nothing, .suppress(.timerMode):
             return notOffered(snapshot, now: now)
         }
     }
@@ -166,6 +170,13 @@ public enum WhyNotNow {
     static func waiting(_ snapshot: EngineSnapshot, due: BreakKind) -> WaitReason {
         let next: WaitReason.Waiting.Next
         var quiet: PresentingCause?
+        let typing = snapshot.input.secondsSinceKey < Timing.typingPauseQuiet
+        guard snapshot.settings.coderMode else {
+            // Timer mode: the next pause in typing offers it, unless a display is mirrored.
+            let mirrored = snapshot.input.presentingCause == .displayMirrored
+            return .waiting(.init(due: due, next: mirrored ? .presentingEnds : .typingPause, typing: typing,
+                                  agent: nil, quiet: mirrored ? .displayMirrored : nil))
+        }
         if snapshot.settings.strictAgentOnly {
             next = .agentRunOnly
         } else if OpportunityDetector.isWellOverdue(snapshot.timers, cadence: snapshot.settings.cadence) {
@@ -175,8 +186,7 @@ public enum WhyNotNow {
         } else {
             next = .agentRun
         }
-        return .waiting(.init(due: due, next: next, typing: snapshot.input.secondsSinceKey < Timing.typingPauseQuiet,
-                              agent: agentFact(snapshot.sessions), quiet: quiet))
+        return .waiting(.init(due: due, next: next, typing: typing, agent: agentFact(snapshot.sessions), quiet: quiet))
     }
 
     /// The most urgent session (needs you > working > idle), with how many share its state.

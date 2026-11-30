@@ -22,6 +22,8 @@ public enum Theme {
         public static let onMint = Color(hex: 0x04140F)
         /// Agent activity only.
         public static let indigo = Color(hex: 0x6C7CFF)
+        /// Indigo lightened for a small glyph on dark glass (the mode pill's tooltip).
+        public static let indigoLight = Color(hex: 0x9FAAFF)
         /// "Needs you" only.
         public static let amber = Color(hex: 0xFFB454)
         /// Text on amber or indigo fills.
@@ -205,6 +207,8 @@ public enum Theme {
         /// The tour's coach cards (SPEC §3.12): smaller than a pop-up card, so they read as notes
         /// on the surfaces they explain.
         public static let coach: CGFloat = 20
+        /// Small tooltips in the design system's own style (the mode pill's).
+        public static let tooltip: CGFloat = 10
     }
 
     // MARK: - Measured layout values (§3)
@@ -293,6 +297,12 @@ public enum Theme {
         /// the height of a figure's number line.
         public static let popoverTotalsMovingColumn: CGFloat = 114
         public static let popoverTotalsNumberHeight: CGFloat = 32
+        /// The mode pill (Coder / Timer, §3.8): two 30 × 24 pt segments inside a 2 pt inset, so the
+        /// pill is 64 × 28 pt, the top bar's height. Its tooltip's content wraps at this width (the
+        /// card, with its padding, then just fits between the pill's trailing edge and the popover's).
+        public static let modePillSegment = CGSize(width: 30, height: 24)
+        public static let modePillInset: CGFloat = 2
+        public static let modeTooltipMaxWidth: CGFloat = 236
         // Settings (§3.9)
         public static let settingsDefaultSize = CGSize(width: 860, height: 770)
         public static let settingsMinimumSize = CGSize(width: 720, height: 560)

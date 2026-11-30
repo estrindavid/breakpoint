@@ -33,7 +33,7 @@ ActivityMonitor ─▶ InputSample / CallSignals / PresenceEvent ───▶│
 | `AgentSession`, `AgentState`, `SessionKey`, `RunEnding`, `RunningCommand` | AgentSession.swift | |
 | `BreakKind`, `BreakOutcome`, `BreakFinishReason` | BreakKind.swift | `walkTarget`, `allowsExtension`, `weight` |
 | `Opportunity`, `OpportunityKind` | Opportunity.swift | expires after 30 s |
-| `BreakOffer`, `EngineDecision`, `HoldReason`, `SuppressReason` | EngineDecision.swift | |
+| `BreakOffer`, `EngineDecision`, `HoldReason`, `SuppressReason` | EngineDecision.swift | `.timerMode`: an agent or shell opportunity with Coder mode off |
 | `PauseReason`, `PauseState`, `CallSignals`, `PauseDuration` | Pause.swift | |
 | `InputSample`, `PresenceEvent`, `PresenceStatus`, `AwayCause`, `AwayPeriod` | Presence.swift | `isTyping` / `isPointerBusy` = the typing guard; `presentingCause` (Engine/PresentingGuard.swift) = the presenting guard |
 | `PresentingCause`, `AutoStartRules` | Engine/PresentingGuard.swift | when an eye rest may count down and what cancels it |
@@ -41,7 +41,7 @@ ActivityMonitor ─▶ InputSample / CallSignals / PresenceEvent ───▶│
 | `TimerState`, `AutoDecision` | TimerState.swift | |
 | `EngineSnapshot` | EngineSnapshot.swift | everything the engine may read |
 | `BreakSession`, `WindDownState` | BreakSession.swift | coordinator-held break and night state |
-| `Settings`, `MenuBarTextMode`, `PopupPosition`, `HotKeyCombo` | Settings.swift | tolerant decoding, `normalized()`, `setCadence`, `applyPreset` |
+| `Settings`, `MenuBarTextMode`, `PopupPosition`, `HotKeyCombo` | Settings.swift | tolerant decoding, `normalized()`, `setCadence`, `applyPreset`; `coderMode` (SPEC §2.5: off is Timer; a file without it decodes as on) |
 | `Cadence`, `CadencePreset` | Cadence.swift | |
 | `Routine`, `RoutineStep`, `TempoPhase`, `RoutineEquipment`, `BreakCopy` | Routine.swift | content lives in `Routines/` |
 | `HistoryEntry`, `DaySummary` | History.swift | `DaySummary.summarize` |
@@ -146,7 +146,7 @@ the coordinator with `(state:actions:…)`.
 | Interface | File | Reads from AppState | Calls in AppActions |
 |---|---|---|---|
 | `StatusItemController` (`install`, `showPopover`, `togglePopover`, `closePopover`, `statusItemFrame`) | MenuBar/StatusItemController.swift | `menuBar`, `tour` | `startBreak`, `pause`, `openSettings`, `quit`, `popoverVisibilityChanged` (opened / closed, however; the coordinator moves the tour on when it closes), `popoverMayClose` (a click outside, Esc, another app, a Space or display change, the menu bar sliding away), `tour(.next)` (Return during the tour) |
-| `PopoverView` | MenuBar/PopoverView.swift | `status`, `lastDecision`, `sessions`, `commands`, `totals`, `now`, `tour`, `popoverHint` | `startBreak`, `pause`, `resume`, `undoLastDecision`, `openSettings`, `quit` |
+| `PopoverView` | MenuBar/PopoverView.swift | `status`, `lastDecision`, `sessions`, `commands`, `totals`, `now`, `tour`, `popoverHint`, `settings.coderMode` | `startBreak`, `pause`, `resume`, `undoLastDecision`, `openSettings`, `quit`, `updateSettings` (the mode switch) |
 | `AppIconView` | MenuBar/AppIconView.swift | — | rendered by `BreakpointSnapshots --app-icon` |
 | `SettingsWindowController` (`show(pane:)`), `SettingsPane`, `SettingsSelection`, `SettingsRootView`, `SettingsPaneView` | Settings/SettingsWindowController.swift, SettingsRootView.swift | `settings`, `integrations` | `updateSettings`, `install`, `uninstall`, `previewNudge`, `previewBreak`, `previewSound`, `exportHistory`, `deleteAllData` |
 | One view per pane: `BreaksPane`, `RoutinePane`, `PausesPane`, `WindDownPane`, `IntegrationsPane`, `GeneralPane`, `PrivacyPane`, `AboutPane` | Settings/*Pane.swift | | |
@@ -170,7 +170,7 @@ What the popover and the settings sidebar say, derived from `AppState` once for 
 
 | Interface | File | Drawn by |
 |---|---|---|
-| `PopoverModel` (`status`, `whyNotNow`, `windDownLine`, `agentRows`, `footer`, `lengthLabel`, `showsConnectPrompt`) | PopoverModel.swift | `PopoverView` (macOS), `FlyoutView` (Windows) |
+| `PopoverModel` (`status`, `whyNotNow`, `windDownLine`, `mode` / `Mode` (Coder / Timer: title, glyph, caption), `modeTooltip`, `showsAgents`, `agentRows`, `footer`, `lengthLabel`, `showsConnectPrompt`) | PopoverModel.swift | `PopoverView` (macOS), `FlyoutView` (Windows), debug state (`.mode`, `.popover.mode`, `.popover.agents`) |
 | `SettingsPane` (sidebar order, groups, icons), `SettingsNavigator.pendingPane` | SettingsPane.swift | both settings windows |
 | `BreakKind.symbolName`, `MenuBarGlyphs` (SF Symbol names) | Symbols.swift | SwiftUI `Image(systemName:)`; Windows `Glyphs.draw` |
 
@@ -203,7 +203,7 @@ What the popover and the settings sidebar say, derived from `AppState` once for 
 
 | Interface | File |
 |---|---|
-| Design system: `Theme` (Colors, Tone, TextStep, Typography, Spacing, Radius, Layout, Glass, Backdrop), `Theme.Motion`, `DesignTraits`, `DesignOverrides`, `GlassRendering`, `GlassStage`, `GlassPanelBackground`, `GlassCard`, `GlassCapsule`, `VisualEffectBackground`, `BrandMark`, `BrandMarkShape`, `BrandMarkGlyph`, `PillButton`, `PillButtonStyle`, `Keycap`, `KeyHint`, `KindBadge`, `StatusDot`, `Chip`, `AgentChip`, `Hairline`, `HoverCloseButton`, `ProgressRing`, `RollingNumber`, `SectionHeader`, `SettingsSection`, `SettingsDivider`, `SettingRow`, `SentenceRow`, `SidebarTile`, `PresetCard`, `ToastShell`, `TimeRimTimeline` / `TimeRimSource` (`.timeRim`, `.capsuleTimeRim`) | Design/ |
+| Design system: `Theme` (Colors, Tone, TextStep, Typography, Spacing, Radius, Layout, Glass, Backdrop), `Theme.Motion`, `DesignTraits`, `DesignOverrides`, `GlassRendering`, `GlassStage`, `GlassPanelBackground`, `GlassCard`, `GlassCapsule`, `VisualEffectBackground`, `BrandMark`, `BrandMarkShape`, `BrandMarkGlyph`, `PillButton`, `PillButtonStyle`, `ModeSwitch` (the mode pill), `ModeTooltip`, `FoldLayout`, `Keycap`, `KeyHint`, `KindBadge`, `StatusDot`, `Chip`, `AgentChip`, `Hairline`, `HoverCloseButton`, `ProgressRing`, `RollingNumber`, `SectionHeader`, `SettingsSection`, `SettingsDivider`, `SettingRow`, `SentenceRow`, `SidebarTile`, `PresetCard`, `ToastShell`, `TimeRimTimeline` / `TimeRimSource` (`.timeRim`, `.capsuleTimeRim`) | Design/ |
 
 ### `AppActions` additions beyond SPEC §7.2
 

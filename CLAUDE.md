@@ -71,7 +71,7 @@ release build (scripts/build-app.sh) ignores these flags and its CLI has no `deb
 | `--debug-trace` | Print every change of what is (or would be) on screen, with the app's clock. |
 
 Drive it with the real CLI against the same home (`.build/debug/breakpoint debug help` lists
-everything): `debug state` (JSON of timers, presence, pause, nudge, break, cards, decision,
+everything): `debug state` (JSON of the mode (`coder` / `timer`), timers, presence, pause, nudge, break, cards, decision,
 sessions, history, sounds, AirPods calls, integrations, update), `debug log`, `debug timers S M`,
 `debug advance N` (N seconds at 1 s steps, user present), `debug idle N` (no input),
 `debug jump 23:20` (or `jump +SECONDS`), `debug input key|pointer|scroll|drag|mirrored on|…`, `debug call mic|camera|both|none`,
@@ -93,7 +93,7 @@ export BREAKPOINT_HOME="$(mktemp -d -t bp)"
 .build/debug/breakpoint debug state | jq '.history[-1]'  # move completed
 ```
 
-`scripts/e2e.sh` runs forty-two such flows and must pass after every change. Use the headless
+`scripts/e2e.sh` runs forty-three such flows and must pass after every change. Use the headless
 harness for anything automated: a full-screen overlay or a window taking focus would interrupt
 whoever is working at the Mac. `--demo selftest` and `BREAKPOINT_UI_SELFTEST` show real windows
 (a few seconds each) and are for deliberate, attended checks only.

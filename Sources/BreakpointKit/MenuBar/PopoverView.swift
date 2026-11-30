@@ -7,7 +7,9 @@ import BreakpointRuntime
 /// The popover root: 320 pt wide, dark in both modes. Top to bottom: top bar with the gear menu;
 /// status (44 pt still-time ring, caption, big rolling number, one detail line; paused: "until
 /// 15:30" or nothing); actions (Take a break ▾ · Pause ▾, or Resume now); the decision line while
-/// undoable; agents (≤ 4 rows, then "+N more"); all-time totals; a footer naming the connected tools.
+/// undoable; in Coder mode, agents (≤ 4 rows, then "+N more"); all-time totals; in Coder mode, a
+/// footer naming the connected tools. The top bar carries the mode pill (Coder / Timer) beside the
+/// gear; switching mode folds the agents and the footer away (or opens them) at the bottom.
 public struct PopoverView: View {
     @ObservedObject private var state: AppState
     private let actions: AppActions
@@ -35,6 +37,8 @@ public struct PopoverView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             topBar
+                // The mode pill's tooltip hangs below the bar, over the status: never moving it.
+                .zIndex(1)
             statusBlock
                 .tourSpotlight(.status, tour: popoverTour)
                 .padding(.top, Theme.Spacing.xs)
@@ -46,15 +50,19 @@ public struct PopoverView: View {
                     .padding(.top, Theme.Spacing.s)
                     .transition(.opacity)
             }
-            agentsSection
-                .tourSpotlight(nil, tour: popoverTour)
-                .padding(.top, Theme.Spacing.l)
+            folding {
+                agentsSection
+                    .tourSpotlight(nil, tour: popoverTour)
+                    .padding(.top, Theme.Spacing.l)
+            }
             totalsSection
                 .tourSpotlight(.totals, tour: popoverTour)
-                .padding(.top, Theme.Spacing.m)
-            footer
-                .tourSpotlight(nil, tour: popoverTour)
-                .padding(.top, Theme.Spacing.m)
+                .padding(.top, showsAgents ? Theme.Spacing.m : Theme.Spacing.l)
+            folding {
+                footer
+                    .tourSpotlight(nil, tour: popoverTour)
+                    .padding(.top, Theme.Spacing.m)
+            }
             if let tour = popoverTour {
                 TourPopoverStrip(tour: tour, actions: actions)
                     .padding(.top, Theme.Spacing.m)
@@ -78,6 +86,39 @@ public struct PopoverView: View {
         .environment(\.colorScheme, .dark)
         .animation(traits.animation(.popupOutAction), value: state.undoableDecision?.id)
         .animation(traits.animation(.subtitleSwap), value: popoverTour)
+        .animation(traits.animation(.modeFold), value: state.settings.coderMode)
+    }
+
+    /// Films and snapshots only: the mode pill at a fixed moment (thumb, hover, tooltip, fold).
+    @Environment(\.modeMotionPreview) private var motionPreview
+
+    private var showsAgents: Bool { PopoverModel.showsAgents(state) }
+
+    /// Content that only Coder mode shows: folds away (or opens) as the mode changes, so the
+    /// popover's height follows the spring instead of jumping; nothing above it moves.
+    private func folding(@ViewBuilder _ content: () -> some View) -> some View {
+        let open = motionPreview.map { CGFloat($0.fold) } ?? (showsAgents ? 1 : 0)
+        return FoldLayout(fraction: open) {
+            content()
+        }
+        .clipped()
+        .opacity(open)
+        .allowsHitTesting(showsAgents)
+        .accessibilityHidden(!showsAgents)
+    }
+
+    // MARK: Mode
+
+    /// The mode pill in the top bar (SPEC §3.8): terminal | timer, its tooltip on hover or focus.
+    private var modePill: some View {
+        let mode = PopoverModel.mode(state)
+        return PopoverFocusRing(item: .mode, commands: commands) {
+            ModeSwitch(mode: mode, focused: commands.focus == .mode, previewPosition: motionPreview?.position,
+                       previewHover: motionPreview?.hover,
+                       previewTooltip: motionPreview?.tooltip.map { ($0, motionPreview?.tooltipOpacity ?? 1) }) { chosen in
+                commands.setMode(chosen)
+            }
+        }
     }
 
     /// The tour, while it names the popover's parts (SPEC §3.12).
@@ -96,6 +137,7 @@ public struct PopoverView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(traits.secondaryOpacity))
             Spacer(minLength: 0)
+            modePill
             PopoverIconButton(systemImage: "gearshape", label: "Breakpoint menu", item: .gear, commands: commands)
                 .tourSpotlight(.gear, tour: popoverTour)
         }

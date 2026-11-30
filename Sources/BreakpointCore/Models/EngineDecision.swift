@@ -44,7 +44,7 @@ public enum HoldReason: String, Codable, Sendable, Hashable {
     case microphone
 }
 
-/// Why an opportunity is dropped (SPEC §2.5, steps 1–5).
+/// Why an opportunity is dropped (SPEC §2.5, steps 0–5).
 public enum SuppressReason: Codable, Equatable, Hashable, Sendable {
     /// A break overlay, nudge or countdown is showing.
     case surfaceVisible
@@ -56,8 +56,12 @@ public enum SuppressReason: Codable, Equatable, Hashable, Sendable {
     case spacing(until: Date)
     /// Strict mode is on and the opportunity is `typingPause`.
     case strictMode
-    /// A display is mirrored or kept awake and the opportunity is `typingPause` (SPEC §2.4).
+    /// A display is mirrored or kept awake and the opportunity is `typingPause` (SPEC §2.4). In
+    /// Timer mode only a mirrored display counts (a keep-awake tool can hold the guard all day).
     case presenting(PresentingCause)
+    /// Coder mode is off (Timer) and the opportunity came from an agent or a shell command: those
+    /// events are not used to time breaks (SPEC §2.5).
+    case timerMode
 }
 
 /// The result of `BreakEngine.decide` (SPEC §2.5).

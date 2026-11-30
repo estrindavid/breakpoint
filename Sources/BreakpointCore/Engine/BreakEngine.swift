@@ -4,15 +4,20 @@ import Foundation
 /// an `Opportunity` and a clock: no state, no side effects, no system calls.
 ///
 /// Contract — evaluate in this order and return the first that applies:
+/// 0. `.suppress(.timerMode)` if Coder mode is off (`settings.coderMode == false`) and the
+///    opportunity is not `typingPause`: agent and shell events never time, delay or offer a break.
 /// 1. `.suppress(.surfaceVisible)` if `snapshot.surfaceVisible`.
 /// 2. `.suppress(.paused(reason))` if any pause reason is active (name `pause.primaryReason`).
 /// 3. `.suppress(.away)` if `snapshot.presence.isAway`.
 /// 4. `.suppress(.cooldown(until))` while `pause.cooldownUntil > now`; then
 ///    `.suppress(.spacing(until))` while within `Timing.nudgeSpacing` of `lastNudgeAt` or
 ///    `lastBreakEndedAt` (`until` = the later of the two + spacing).
-/// 5. `.suppress(.strictMode)` if `settings.strictAgentOnly` and the opportunity is `typingPause`;
-///    `.suppress(.presenting(cause))` if a display is mirrored or kept awake
-///    (`input.presentingCause`) and the opportunity is `typingPause`.
+/// 5. `.suppress(.strictMode)` if `settings.strictAgentOnly` (Coder mode only) and the opportunity
+///    is `typingPause`; `.suppress(.presenting(cause))` if a display is mirrored or kept awake
+///    (`input.presentingCause`) and the opportunity is `typingPause`. In Timer mode a pause in
+///    typing is the only opportunity, so only a mirrored display drops it: a keep-awake tool holds
+///    the assertion all day and must never stop every offer (the offer is then a plain nudge,
+///    `AutoStartRules`).
 /// 6. `.hold(.typing)` if `input.isTyping`; `.hold(.pointer)` if `input.isPointerBusy`;
 ///    `.hold(.microphone)` while a microphone is on but not yet a call (`microphonePending`).
 /// 7. If `move` is due, not kind-spaced and not held after a breather (`stretchHeldUntil`): `breathe` if `consecutiveMoveRefusals >= 2`; else
@@ -21,7 +26,8 @@ import Foundation
 /// 8. Else if `eyes` is due and not kind-spaced: `eyes`.
 /// 9. Else `.nothing`.
 ///
-/// "Due" means timer ≥ cadence; for `typingPause` it means timer ≥ 1.5 × cadence. The offer
+/// "Due" means timer ≥ cadence; for `typingPause` in Coder mode it means timer ≥ 1.5 × cadence
+/// (`dueFactor`). The offer
 /// carries `overdueBy` (timer − cadence), `timerValue` and the agent's expected run length.
 /// `manual` opportunities never reach the engine (the coordinator starts the break directly).
 ///
@@ -35,6 +41,10 @@ import Foundation
 /// the 90 s default never makes a walk and is never quoted as "usually takes".
 public enum BreakEngine {
     public static func decide(_ snapshot: EngineSnapshot, opportunity: Opportunity, now: Date) -> EngineDecision {
+        let coderMode = snapshot.settings.coderMode
+        // 0
+        if !coderMode, opportunity.kind != .typingPause { return .suppress(.timerMode) }
+
         // 1–3
         if snapshot.surfaceVisible { return .suppress(.surfaceVisible) }
         if let reason = snapshot.pause.primaryReason { return .suppress(.paused(reason)) }
@@ -45,8 +55,9 @@ public enum BreakEngine {
         if let until = spacingUntil(snapshot), now < until { return .suppress(.spacing(until: until)) }
 
         // 5
-        if snapshot.settings.strictAgentOnly, opportunity.kind == .typingPause { return .suppress(.strictMode) }
-        if opportunity.kind == .typingPause, let cause = snapshot.input.presentingCause {
+        if coderMode, snapshot.settings.strictAgentOnly, opportunity.kind == .typingPause { return .suppress(.strictMode) }
+        if opportunity.kind == .typingPause, let cause = snapshot.input.presentingCause,
+           coderMode || cause == .displayMirrored {
             return .suppress(.presenting(cause))
         }
 
@@ -57,7 +68,7 @@ public enum BreakEngine {
 
         // 7–9
         let cadence = snapshot.settings.cadence
-        let factor = opportunity.kind == .typingPause ? Timing.typingPauseCadenceFactor : 1
+        let factor = dueFactor(opportunity.kind, settings: snapshot.settings)
         let expected = expectedRun(snapshot, opportunity)
 
         let still = snapshot.timers.stillTime
@@ -86,6 +97,13 @@ public enum BreakEngine {
                                      expectedRunLength: expected))
         }
         return .nothing
+    }
+
+    /// How far past its cadence a timer must be for `kind` to offer it: 1.5 × for a pause in typing
+    /// in Coder mode (an agent run is the better moment, so a pause only offers a break well
+    /// overdue), 1 × otherwise. In Timer mode a pause in typing is the moment (SPEC §2.5).
+    public static func dueFactor(_ kind: OpportunityKind, settings: Settings) -> Double {
+        kind == .typingPause && settings.coderMode ? Timing.typingPauseCadenceFactor : 1
     }
 
     /// The end of nudge spacing: the later of the previous nudge and the end of the previous break,

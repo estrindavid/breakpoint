@@ -43,6 +43,10 @@ extension Copy {
     }
 
     static func waitingLine(_ waiting: WaitReason.Waiting) -> String {
+        if waiting.next == .presentingEnds {
+            // Timer mode: "Quiet while a display is mirrored".
+            return "Quiet while \(waiting.quiet?.phrase ?? PresentingCause.displayMirrored.phrase)"
+        }
         var facts: [String] = []
         if let agent = waiting.agent { facts.append(agentFact(agent)) }
         let lead: String
@@ -53,7 +57,7 @@ extension Copy {
         case .typingPause:
             // This pause already had its chance; the next pause after a key press counts.
             lead = "Waiting for your next pause in typing"
-        case .agentRun, .agentRunOnly:
+        case .agentRun, .agentRunOnly, .presentingEnds:
             lead = waiting.agent?.state == .working ? "Waiting for your next prompt" : "Waiting for an agent run"
         }
         if let quiet = waiting.quiet { facts.append(quiet.phrase) }

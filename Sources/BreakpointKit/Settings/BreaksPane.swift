@@ -4,8 +4,9 @@ import BreakpointRuntime
 
 // SPEC §3.9 Breaks pane.
 
-/// Preset cards (with mini timelines), the three cadence sentence rows, auto-start, strict mode,
-/// full break on every display, Preview nudge · Preview break.
+/// Preset cards (with mini timelines), the cadence sentence rows (the walk row in Coder mode only),
+/// Coder mode (the popover's switch, same value), auto-start, strict mode (Coder mode only), full
+/// break on every display, Preview nudge · Preview break.
 public struct BreaksPane: View {
     @ObservedObject var state: AppState
     let actions: AppActions
@@ -40,24 +41,34 @@ public struct BreaksPane: View {
                                  value: cadenceBinding(\.moveEveryMinutes))
                     Text("min without moving")
                 }
-                SettingsDivider()
-                SentenceRow {
-                    Text("Offer a walk when \(agentPossessive) run is likely over")
-                    MinutePicker(label: "Offer a walk when an agent's run is likely over \(state.settings.walkThresholdMinutes) minutes",
-                                 values: Array(5...20),
-                                 value: settingBinding(state, actions, \.walkThresholdMinutes))
-                    Text("min")
+                if state.settings.coderMode {
+                    SettingsDivider()
+                    SentenceRow {
+                        Text("Offer a walk when \(agentPossessive) run is likely over")
+                        MinutePicker(label: "Offer a walk when an agent's run is likely over \(state.settings.walkThresholdMinutes) minutes",
+                                     values: Array(5...20),
+                                     value: settingBinding(state, actions, \.walkThresholdMinutes))
+                        Text("min")
+                    }
                 }
             }
 
             SettingsSection("When breaks start") {
+                ToggleRow(title: "Coder mode",
+                          description: state.settings.coderMode
+                              ? "Breaks wait for your agent or a long command to start. Also in the menu-bar panel."
+                              : "Off: breaks come when due, at a pause in typing. Also in the menu-bar panel.",
+                          systemImage: "terminal", isOn: settingBinding(state, actions, \.coderMode))
+                SettingsDivider()
                 ToggleRow(title: "Start eye rests by themselves",
                           description: "A 10-second countdown runs first; typing, clicking or scrolling cancels it.",
                           systemImage: "eye", isOn: settingBinding(state, actions, \.autoStartEyes))
-                SettingsDivider()
-                ToggleRow(title: "Only during agent runs",
-                          description: "Breakpoint offers breaks only when an agent or long command starts, never when you pause typing.",
-                          systemImage: "sparkle", isOn: settingBinding(state, actions, \.strictAgentOnly))
+                if state.settings.coderMode {
+                    SettingsDivider()
+                    ToggleRow(title: "Only during agent runs",
+                              description: "Breakpoint offers breaks only when an agent or long command starts, never when you pause typing.",
+                              systemImage: "sparkle", isOn: settingBinding(state, actions, \.strictAgentOnly))
+                }
                 SettingsDivider()
                 ToggleRow(title: "Show the full break on every display",
                           description: "Otherwise other displays show the blurred backdrop and a small timer.",
