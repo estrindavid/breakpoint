@@ -170,7 +170,7 @@ What the popover and the settings sidebar say, derived from `AppState` once for 
 
 | Interface | File | Drawn by |
 |---|---|---|
-| `PopoverModel` (`status`, `whyNotNow`, `windDownLine`, `mode` / `Mode` (Coder / Timer: title, glyph, caption), `showsAgents`, `agentRows`, `footer`, `lengthLabel`, `showsConnectPrompt`) | PopoverModel.swift | `PopoverView` (macOS), `FlyoutView` (Windows), debug state (`.mode`, `.popover.mode`, `.popover.agents`) |
+| `PopoverModel` (`status`, `whyNotNow`, `windDownLine`, `mode` / `Mode` (Coder / Timer: title, glyph, caption), `modeTooltip`, `showsAgents`, `agentRows`, `footer`, `lengthLabel`, `showsConnectPrompt`) | PopoverModel.swift | `PopoverView` (macOS), `FlyoutView` (Windows), debug state (`.mode`, `.popover.mode`, `.popover.agents`) |
 | `SettingsPane` (sidebar order, groups, icons), `SettingsNavigator.pendingPane` | SettingsPane.swift | both settings windows |
 | `BreakKind.symbolName`, `MenuBarGlyphs` (SF Symbol names) | Symbols.swift | SwiftUI `Image(systemName:)`; Windows `Glyphs.draw` |
 
@@ -203,7 +203,7 @@ What the popover and the settings sidebar say, derived from `AppState` once for 
 
 | Interface | File |
 |---|---|
-| Design system: `Theme` (Colors, Tone, TextStep, Typography, Spacing, Radius, Layout, Glass, Backdrop), `Theme.Motion`, `DesignTraits`, `DesignOverrides`, `GlassRendering`, `GlassStage`, `GlassPanelBackground`, `GlassCard`, `GlassCapsule`, `VisualEffectBackground`, `BrandMark`, `BrandMarkShape`, `BrandMarkGlyph`, `PillButton`, `PillButtonStyle`, `ModeSwitch`, `ModeCaption`, `FoldLayout`, `Keycap`, `KeyHint`, `KindBadge`, `StatusDot`, `Chip`, `AgentChip`, `Hairline`, `HoverCloseButton`, `ProgressRing`, `RollingNumber`, `SectionHeader`, `SettingsSection`, `SettingsDivider`, `SettingRow`, `SentenceRow`, `SidebarTile`, `PresetCard`, `ToastShell`, `TimeRimTimeline` / `TimeRimSource` (`.timeRim`, `.capsuleTimeRim`) | Design/ |
+| Design system: `Theme` (Colors, Tone, TextStep, Typography, Spacing, Radius, Layout, Glass, Backdrop), `Theme.Motion`, `DesignTraits`, `DesignOverrides`, `GlassRendering`, `GlassStage`, `GlassPanelBackground`, `GlassCard`, `GlassCapsule`, `VisualEffectBackground`, `BrandMark`, `BrandMarkShape`, `BrandMarkGlyph`, `PillButton`, `PillButtonStyle`, `ModeSwitch` (the mode pill), `ModeTooltip`, `FoldLayout`, `Keycap`, `KeyHint`, `KindBadge`, `StatusDot`, `Chip`, `AgentChip`, `Hairline`, `HoverCloseButton`, `ProgressRing`, `RollingNumber`, `SectionHeader`, `SettingsSection`, `SettingsDivider`, `SettingRow`, `SentenceRow`, `SidebarTile`, `PresetCard`, `ToastShell`, `TimeRimTimeline` / `TimeRimSource` (`.timeRim`, `.capsuleTimeRim`) | Design/ |
 
 ### `AppActions` additions beyond SPEC §7.2
 

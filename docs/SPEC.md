@@ -277,8 +277,8 @@ Timers keep accruing during pauses (screen time is real), but a call never turns
 
 ### 2.5 Opportunities and the engine
 
-**Coder mode** (`coderMode`, on or off; off is called **Timer**). One switch in the popover's main
-panel (§3.8) and in Settings → Breaks (§3.9), the same value, taking effect at once.
+**Coder mode** (`coderMode`, on or off; off is called **Timer**). A two-icon pill in the popover's top
+bar (§3.8) and a toggle in Settings → Breaks (§3.9), the same value, taking effect at once.
 - **Coder** (on): everything below. Offers wait for an agent's run to start, a long command, or a
   pause in typing once a break is well overdue (1.5 × its cadence); the agents show in the popover,
   on the break screen (the chip, §3.3), on resume cards (§3.5) and on the nudge.
@@ -860,7 +860,25 @@ once they lift:
 
 `NSPopover`, 320 pt wide, dark appearance in both system modes, pop-up glass inside (§4.5), inset cards
 radius 14. Order top to bottom — status, then the likely action, then detail:
-1. **Top bar:** gear button at the top right (menu: Settings… ⌘,, About, Quit ⌘Q).
+1. **Top bar:** gear button at the top right (menu: Settings… ⌘,, About, Quit ⌘Q), and beside it the
+   **mode pill** (§2.5): a 64 × 28 pt capsule with two 30 × 24 pt segments, a `terminal` glyph for
+   **Coder** and a `timer` glyph for **Timer**, and a thumb that slides under the selected one on
+   the system spring (0.32 / 0.86). The mode reads at a glance without hovering: the selected
+   glyph is white on the thumb, the other at 45%; in Coder the thumb carries the agent colour
+   (indigo 48% over the glass, its tint fading as it travels), in Timer it is neutral glass; and
+   the panel itself differs (Agents in Coder only). No caption line. Track recessed (black 22%, 8%
+   rim); thumb white 15% with a lit top rim and a 1 pt contact shadow. **Hover:** after the pointer
+   rests 0.4 s on a segment, a small tooltip in our own style (dark card, radius 10) fades in 4 pt
+   under the pill, right-aligned to it and drawn over the panel without moving it: the mode's name
+   in bold, " · ", its sentence ("**Coder** · Breaks wait for your agent to start working." /
+   "**Timer** · Breaks come when due, at a pause in typing."); moving to the other segment swaps
+   it at once; leaving fades it (0.2 s). `.help` carries the same words. **Keyboard:** a focus stop
+   just before the gear; Return or Space switches; while focused the current mode's tooltip shows.
+   **VoiceOver:** one adjustable element, "Break timing", value the mode and its sentence. Reduce
+   Motion: the thumb cross-fades (0.2 s); Reduce Transparency: solid track and thumbs (Coder's a
+   solid deep indigo); Increase Contrast: rims 30% / 60%, the dim glyph 75%, indigo 62%. Switching
+   folds the Agents section and the footer away (or opens them) with the popover's height on a
+   spring (0.42 / 0.9), so the popover only grows or shrinks at its bottom edge.
 2. **Status:** caption 13 pt 60% ("Eye rest in" / "Stretch due" / "Paused: microphone is on")
    over one big number, SF Pro Rounded bold 38 pt, monospaced, rolling digits ("6 min"). A 44 pt
    ring at the leading side shows progress toward the break the caption names, with that kind's
@@ -879,24 +897,11 @@ radius 14. Order top to bottom — status, then the likely action, then detail:
    1 h / until tomorrow). Arrow keys and Return work here.
 4. **Decision line** (only while an `AutoDecision` is undoable, 10 min): "Counted 6 min away as a
    break · Undo" or "Reset timers after 4 min away · Undo".
-5. **Mode switch** (§2.5): one full-width capsule, 30 pt, with two labelled positions, **Coder**
-   (`terminal` glyph) and **Timer** (`timer` glyph), and a glass thumb that slides between them on
-   the system spring (0.32 / 0.86); the label under the thumb is white, the other at 60%, and the
-   white labels are masked by the thumb, so each lights as it passes. Track recessed (black 22%,
-   8% rim); thumb white 15% with a lit top rim and a 1 pt contact shadow. Under it, 8 pt below,
-   one line 12 pt at 60%: "Breaks wait for your agent to start working." / "Breaks come when due, at
-   a pause in typing.", cross-fading (0.2 s). Click a position; keyboard: a focus stop in the
-   popover's order (after Undo), Return or Space switches; VoiceOver: one adjustable element,
-   "Break timing", value the mode and its line. Reduce Motion: the thumb cross-fades (0.2 s);
-   Reduce Transparency: solid track and thumb; Increase Contrast: rims 30% / 60%, labels 75%.
-   Switching never moves the switch: the Agents section and the footer fold away under it (or open)
-   with the popover's height on a spring (0.42 / 0.9), so the popover only grows or shrinks at
-   its bottom edge.
-6. **Agents** (Coder mode only): inset rows 36 pt: source glyph in a 20 pt rounded-square tile, project folder
+5. **Agents** (Coder mode only): inset rows 36 pt: source glyph in a 20 pt rounded-square tile, project folder
    13 pt, state chip with text (indigo "working" / amber "needs you" / grey "idle"), elapsed time
    right-aligned in monospaced digits. Running long commands appear here too. At most 4 rows,
    then "+N more".
-7. **Totals** (about 100 pt, no card): the section label is the period, "Today" while everything
+6. **Totals** (about 100 pt, no card): the section label is the period, "Today" while everything
    recorded is from today's Breakpoint day, then "Since Nov 16" (with the year once it is another
    year). Below it, three figures side by side, each a number over a short label so it reads as a
    phrase: **"74 min" moving · "26" stretches · "61" eye rests** (§2.7). Numbers SF Pro Rounded
@@ -1254,7 +1259,7 @@ entrance; continuous animations (rings, aurora, pulses, breathing) are exempt.
 | Pop-up out (action) / withdraw | Settles to 96% towards the top edge and fades, 0.2 s ease-out |
 | Nudge → countdown chip | The card becomes the chip (§3.2), 0.8 s |
 | Nudge subtitle swap on hover | 0.2 s cross-fade after a 300 ms rest |
-| Popover mode switch (§3.8) | Thumb slides, spring 0.32 / 0.86; caption 0.2 s cross-fade; Coder mode's sections fold, spring 0.42 / 0.9. Reduce Motion: 0.2 s cross-fades |
+| Popover mode pill (§3.8) | Thumb slides, spring 0.32 / 0.86, its agent tint fading as it goes; tooltip after a 0.4 s rest, 0.2 s fade; Coder mode's sections fold, spring 0.42 / 0.9. Reduce Motion: 0.2 s cross-fades |
 | Digit roll | 0.25 s per change |
 | Brand mark arrival (onboarding Welcome, About) | Slides 6 pt in from the leading edge and settles, spring 0.35/0.8 |
 | Overlay entrance | See table below (≈ 1.55 s) |
@@ -1770,7 +1775,7 @@ On Windows the same files live in `%LOCALAPPDATA%\Breakpoint\` (never roamed), a
   toast; the time rim (running, held, Reduce Motion) on the resume card, away note and toast;
   wind-down (card, holding, note); the update prompt (offer, installing, failed, hover, rim) and
   Settings → About in each update state; popover (normal, paused, decision line, the "Why not now?" line;
-  Coder and Timer mode, also over light glass, the mode switch in every state and its keyboard focus;
+  Coder and Timer mode, also over light glass, each segment's tooltip, the mode pill at 3× in every state and its keyboard focus;
   totals after the first break, on the first day, a week in, a month in and with very large
   numbers); the menu-bar mark's movements as key-frame strips on light, dark and tinted bars;
   every settings pane; every onboarding page, the Connect step's rows (installing, connected, a failed install check) and the ✓ hop; every step of the tour (§3.12) with its coach line, the tour in place as a film, and every first-use hint on its surface (`hints/…`). Each in Reduce Transparency and Increase Contrast; system-following
