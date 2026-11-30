@@ -96,7 +96,8 @@ extension AppCoordinator {
         } else {
             mark = .idle
         }
-        let sessions = tracker.sessionsByUrgency
+        // Timer mode: the mark shows no agent badge, text or tooltip (agents are not used).
+        let sessions = settings.coderMode ? tracker.sessionsByUrgency : []
         let waiting = sessions.first { $0.state == .waiting }
         let working = sessions.first { $0.state == .working }
         var badge: MarkBadge = waiting != nil ? .needsYou : (working != nil ? .working : .none)
@@ -172,6 +173,8 @@ extension AppCoordinator {
 
     /// Most urgent first: needs you > working > done; "2 agents working"; else the time (§3.3).
     private func agentChip(for session: BreakSession, now: Date) -> AgentChipState {
+        // Timer mode: the break shows the time, never an agent (§3.3).
+        guard settings.coderMode else { return .clock(now) }
         let sessions = tracker.sessionsByUrgency
         if session.needsYou {
             return .needsYou(agent: sessions.first { $0.state == .waiting }?.displayName ?? "Your agent")

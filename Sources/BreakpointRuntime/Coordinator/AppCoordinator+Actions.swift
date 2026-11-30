@@ -231,6 +231,11 @@ extension AppCoordinator {
         if change.changed(\.strictAgentOnly), updated.strictAgentOnly, heldOpportunity?.kind == .typingPause {
             heldOpportunity = nil
         }
+        if change.changed(\.coderMode) {
+            // Takes effect at once (§2.5): an opportunity held under the other mode's rules goes,
+            // and the next one is judged by the new mode.
+            heldOpportunity = nil
+        }
         if change.changed(\.airpodsMovementCheck) {
             // Turning the check on is the only moment the Motion prompt may appear (§2.9).
             headphones.prepare(enabled: updated.airpodsMovementCheck)
@@ -244,7 +249,14 @@ extension AppCoordinator {
 
     private func completeOnboarding() {
         let offerTour = TourPolicy.offersAfterOnboarding(settings.tourStatus)
-        updateSettings { $0.hasCompletedOnboarding = true }
+        // A first launch decides the mode here (§2.5): Coder if a tool is connected, else Timer.
+        // A later run of onboarding (`--show-onboarding`) leaves the person's choice alone.
+        let firstTime = !settings.hasCompletedOnboarding
+        let connected = hasConnectedTool()
+        updateSettings {
+            $0.hasCompletedOnboarding = true
+            if firstTime { $0.coderMode = connected }
+        }
         if settings.launchAtLogin {
             do {
                 try loginItem.setEnabled(true)
@@ -331,12 +343,22 @@ extension AppCoordinator {
         }
     }
 
-    /// The check's `test` event arrived: the install is verified.
+    /// The check's `test` event arrived: the install is verified. The first tool connected turns
+    /// Coder mode on (§2.5): connecting an agent is asking for breaks that wait for it.
     func passInstallCheck(_ id: IntegrationID) {
         guard installChecks.removeValue(forKey: id) != nil else { return }
         integrationBusy.remove(id)
         installCheckProblems[id] = nil
         integrationConnectedAt[id] = Date()
+        let firstTool = !IntegrationID.allCases.contains { $0 != id && integrationStates[$0]?.hasBreakpointEntries == true }
+        if firstTool, !settings.coderMode {
+            updateSettings { $0.coderMode = true }
+        }
+    }
+
+    /// Some tool has Breakpoint's hooks in place.
+    func hasConnectedTool() -> Bool {
+        IntegrationID.allCases.contains { integrationStates[$0]?.hasBreakpointEntries == true }
     }
 
     /// No `test` event in time: find out whether the CLI copy runs at all, and say so on the row.

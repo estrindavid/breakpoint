@@ -560,7 +560,9 @@ final class DebugHarness {
         object["rotation"] = ["next": c.nextRoutineID, "last": c.rotation.lastRoutineID ?? NSNull(),
                               "stretchesStarted": c.rotation.stretchesStarted,
                               "copyLast": c.rotation.copyBags.compactMapValues(\.last)] as [String: Any]
+        object["mode"] = c.settings.coderMode ? "coder" : "timer"
         object["settings"] = ["hasCompletedOnboarding": c.settings.hasCompletedOnboarding,
+                              "coderMode": c.settings.coderMode,
                               "hasBand": c.settings.hasBand, "excludedRoutines": c.settings.excludedRoutines,
                               "pauseForMicrophone": c.settings.pauseForMicrophone,
                               "airpodsMovementCheck": c.settings.airpodsMovementCheck,
@@ -569,8 +571,13 @@ final class DebugHarness {
                               "tourStatus": c.settings.tourStatus.rawValue,
                               "showHints": c.settings.showHints,
                               "stepTick": c.settings.stepTick]
+        // What the popover's main panel shows: the mode switch and, in Coder mode only, the agents.
+        let mode = PopoverModel.mode(c.state)
         object["popover"] = ["open": c.popoverOpen, "hint": c.popoverHint ?? NSNull(),
-                             "closedBy": c.popoverClosedBy?.rawValue ?? NSNull()] as [String: Any]
+                             "closedBy": c.popoverClosedBy?.rawValue ?? NSNull(),
+                             "mode": ["title": mode.title, "caption": mode.caption],
+                             "agents": PopoverModel.showsAgents(c.state)
+                                 ? PopoverModel.agentRows(c.state).map(\.title) as Any : NSNull()] as [String: Any]
         object["hints"] = ["show": c.settings.showHints, "known": c.settings.hintsSeen.map(\.rawValue),
                            "pending": HintPolicy.pending(c.settings).map(\.rawValue), "onScreen": c.hintOnScreen] as [String: Any]
         if let tour = c.state.tour {
