@@ -36,8 +36,9 @@ final class PopoverCommands: ObservableObject {
     func items() -> [PopoverFocusItem] {
         var items: [PopoverFocusItem] = state.status.isPaused ? [.resume, .takeBreak] : [.takeBreak, .pause]
         if state.undoableDecision != nil { items.append(.undo) }
-        items.append(.mode)
         if PopoverModel.showsAgents(state), PopoverModel.showsConnectPrompt(state) { items.append(.connect) }
+        // The pill sits beside the gear in the top bar.
+        items.append(.mode)
         items.append(.gear)
         return items
     }

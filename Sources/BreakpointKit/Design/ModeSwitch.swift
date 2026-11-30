@@ -2,54 +2,64 @@ import SwiftUI
 import BreakpointCore
 import BreakpointRuntime
 
-/// The popover's mode switch (SPEC §3.8): one capsule with two labelled positions, Coder and
-/// Timer, and a glass thumb that slides between them.
+/// The popover's mode pill (SPEC §3.8): a small two-segment capsule in the top bar, beside the gear,
+/// with a terminal glyph for Coder and a timer glyph for Timer, and a thumb that slides under the
+/// selected one.
 ///
-/// - At rest it is quiet: a recessed track, both labels at the secondary step; only the label under
-///   the thumb is white. The bright labels are masked by the thumb itself, so as it slides the
-///   label it reaches lights up and the one it leaves dims, letter by letter (the cross-fade).
-/// - Motion: `Theme.Motion.modeSwitch` (the system spring, no visible overshoot). Reduce Motion:
-///   the thumb cross-fades between the two positions (0.2 s) instead of sliding.
-/// - Reduce Transparency: solid track and thumb. Increase Contrast: stronger rims, labels at 75%.
-/// - Click a position to choose it. Keyboard: the popover's focus ring and Return / Space
-///   (`PopoverCommands`). VoiceOver: one element, "Break timing", value "Coder" or "Timer" with
-///   what it does, activate to switch, swipe up or down to adjust.
+/// - Knowing the mode at a glance: the selected glyph is white on the thumb and the other is dim;
+///   in Coder the thumb carries the agent colour (indigo, the colour of agent activity everywhere
+///   in Breakpoint), in Timer it is neutral glass. The panel says it too: Agents show in Coder only.
+/// - Hover explains it: resting on a segment for `Theme.Motion.modeTooltipDelay` shows
+///   `ModeTooltip` under the pill (bold name · one sentence), drawn over the panel, never moving it.
+///   Keyboard focus shows the current mode's tooltip. `.help` and the accessibility value carry the
+///   same words.
+/// - Motion: `Theme.Motion.modeSwitch` (the system spring, no visible overshoot); the thumb's tint
+///   cross-fades as it travels. Reduce Motion: the thumb cross-fades between the two segments.
+/// - Reduce Transparency: solid track and thumbs. Increase Contrast: stronger rims, the dim glyph
+///   at 75%.
 ///
-/// `previewPosition` (films only) draws the thumb at a fixed point, 0 = Coder … 1 = Timer.
+/// `previewPosition`, `previewHover` and `previewTooltip` (films and snapshots only) draw the pill
+/// at a fixed moment.
 public struct ModeSwitch: View {
     public typealias Mode = PopoverModel.Mode
 
     private let mode: Mode
+    private let focused: Bool
     private let previewPosition: Double?
     private let previewHover: Mode?
+    private let previewTooltip: (mode: Mode, opacity: Double)?
     private let onSelect: (Mode) -> Void
     private let traits = DesignTraits()
     @State private var hovered: Mode?
+    @State private var tooltip: Mode?
+    @State private var tooltipTask: Task<Void, Never>?
 
-    public init(mode: Mode, previewPosition: Double? = nil, previewHover: Mode? = nil,
-                onSelect: @escaping (Mode) -> Void) {
+    public init(mode: Mode, focused: Bool = false, previewPosition: Double? = nil, previewHover: Mode? = nil,
+                previewTooltip: (mode: Mode, opacity: Double)? = nil, onSelect: @escaping (Mode) -> Void) {
         self.mode = mode
+        self.focused = focused
         self.previewPosition = previewPosition
         self.previewHover = previewHover
+        self.previewTooltip = previewTooltip
         self.onSelect = onSelect
     }
 
+    static var segment: CGSize { Theme.Layout.modePillSegment }
+    static var inset: CGFloat { Theme.Layout.modePillInset }
+    /// The whole pill: two segments and the inset around them.
+    public static var size: CGSize {
+        CGSize(width: 2 * segment.width + 2 * inset, height: segment.height + 2 * inset)
+    }
+
     public var body: some View {
-        GeometryReader { geo in
-            let inset = Theme.Layout.modeSwitchThumbInset
-            let segment = max(0, (geo.size.width - 2 * inset) / 2)
-            let thumbHeight = max(0, geo.size.height - 2 * inset)
-            ZStack(alignment: .topLeading) {
-                ModeSwitchTrack()
-                thumbs(segment: segment, height: thumbHeight)
-                labels(segment: segment, bright: false)
-                labels(segment: segment, bright: true)
-                    .mask(alignment: .topLeading) { thumbs(segment: segment, height: thumbHeight, mask: true) }
-                    .allowsHitTesting(false)
-                hitAreas(segment: segment)
-            }
+        ZStack(alignment: .topLeading) {
+            ModeSwitchTrack()
+            thumbs
+            glyphs
+            hitAreas
         }
-        .frame(height: Theme.Layout.modeSwitchHeight)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .overlay(alignment: .topTrailing) { tooltipOverlay }
         .animation(traits.animation(.modeSwitch), value: mode)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PopoverModel.modeAccessibilityLabel)
@@ -67,65 +77,55 @@ public struct ModeSwitch: View {
     }
 
     /// The thumb's position, 0 (Coder) … 1 (Timer).
-    private var position: CGFloat {
-        if let previewPosition { return CGFloat(min(max(previewPosition, 0), 1)) }
+    private var position: Double {
+        if let previewPosition { return min(max(previewPosition, 0), 1) }
         return mode == .coder ? 0 : 1
     }
 
-    /// One thumb that slides, or, under Reduce Motion, one resting on each position whose
-    /// opacities cross-fade.
+    private func origin(_ position: Double) -> CGPoint {
+        CGPoint(x: Self.inset + CGFloat(position) * Self.segment.width, y: Self.inset)
+    }
+
+    /// One thumb that slides (its tint following its position), or, under Reduce Motion, one
+    /// resting in each segment whose opacities cross-fade.
     @ViewBuilder
-    private func thumbs(segment: CGFloat, height: CGFloat, mask: Bool = false) -> some View {
-        let inset = Theme.Layout.modeSwitchThumbInset
+    private var thumbs: some View {
         if traits.reduceMotion && previewPosition == nil {
             ForEach(Mode.allCases, id: \.self) { candidate in
-                thumb(mask: mask)
-                    .frame(width: segment, height: height)
-                    .offset(x: inset + (candidate == .coder ? 0 : segment), y: inset)
+                ModeSwitchThumb(agentTint: candidate == .coder ? 1 : 0)
+                    .frame(width: Self.segment.width, height: Self.segment.height)
+                    .offset(x: origin(candidate == .coder ? 0 : 1).x, y: Self.inset)
                     .opacity(candidate == mode ? 1 : 0)
             }
         } else {
-            thumb(mask: mask)
-                .frame(width: segment, height: height)
-                .offset(x: inset + position * segment, y: inset)
+            ModeSwitchThumb(agentTint: 1 - position)
+                .frame(width: Self.segment.width, height: Self.segment.height)
+                .offset(x: origin(position).x, y: Self.inset)
         }
     }
 
-    @ViewBuilder
-    private func thumb(mask: Bool) -> some View {
-        if mask {
-            Capsule(style: .continuous).fill(Color.white)
-        } else {
-            ModeSwitchThumb()
-        }
-    }
-
-    private func labels(segment: CGFloat, bright: Bool) -> some View {
+    private var glyphs: some View {
         HStack(spacing: 0) {
             ForEach(Mode.allCases, id: \.self) { candidate in
-                label(candidate, bright: bright)
-                    .frame(width: segment)
+                Image(systemName: candidate.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(glyphOpacity(candidate)))
+                    .frame(width: Self.segment.width, height: Self.segment.height)
             }
         }
-        .padding(.horizontal, Theme.Layout.modeSwitchThumbInset)
-        .frame(maxHeight: .infinity)
+        .padding(Self.inset)
+        .allowsHitTesting(false)
     }
 
-    private func label(_ candidate: Mode, bright: Bool) -> some View {
-        let hover = (previewHover ?? hovered) == candidate && candidate != mode
-        let resting = traits.secondaryOpacity
-        let opacity = bright ? 1 : (hover ? min(1, resting + 0.2) : resting)
-        return HStack(spacing: 5) {
-            Image(systemName: candidate.symbol)
-                .font(.system(size: 10.5, weight: .semibold))
-            Text(candidate.title)
-                .font(Theme.Typography.cueChip)
-                .lineLimit(1)
-        }
-        .foregroundStyle(Color.white.opacity(opacity))
+    /// White on the thumb, dim beside it; brighter under the pointer. Follows the thumb mid-slide.
+    private func glyphOpacity(_ candidate: Mode) -> Double {
+        let dim = traits.increaseContrast ? 0.75 : 0.45
+        let under = candidate == .coder ? 1 - position : position
+        let hover = (previewHover ?? hovered) == candidate ? 0.25 : 0
+        return min(1, dim + hover + (1 - dim) * under)
     }
 
-    private func hitAreas(segment: CGFloat) -> some View {
+    private var hitAreas: some View {
         HStack(spacing: 0) {
             ForEach(Mode.allCases, id: \.self) { candidate in
                 Button {
@@ -134,20 +134,54 @@ public struct ModeSwitch: View {
                     Color.clear.contentShape(Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .frame(width: segment)
-                .onHover { inside in
-                    withAnimation(Theme.Motion.hoverAnimation(inside, reduceMotion: traits.reduceMotion)) {
-                        if inside { hovered = candidate } else if hovered == candidate { hovered = nil }
-                    }
-                }
+                .frame(width: Self.segment.width + Self.inset, height: Self.size.height)
+                .help(PopoverModel.modeTooltip(candidate))
+                .onHover { inside in hover(candidate, inside: inside) }
             }
         }
-        .padding(.horizontal, Theme.Layout.modeSwitchThumbInset)
-        .frame(maxHeight: .infinity)
+    }
+
+    // MARK: Tooltip
+
+    private func hover(_ candidate: Mode, inside: Bool) {
+        withAnimation(Theme.Motion.hoverAnimation(inside, reduceMotion: traits.reduceMotion)) {
+            if inside { hovered = candidate } else if hovered == candidate { hovered = nil }
+        }
+        tooltipTask?.cancel()
+        if inside {
+            // Already showing (moving from one segment to the other): swap at once.
+            if tooltip != nil {
+                tooltip = candidate
+                return
+            }
+            tooltipTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(Theme.Motion.modeTooltipDelay * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                withAnimation(traits.animation(.subtitleSwap)) { tooltip = candidate }
+            }
+        } else if hovered == nil || hovered == candidate {
+            withAnimation(traits.animation(.subtitleSwap)) { tooltip = nil }
+        }
+    }
+
+    @ViewBuilder
+    private var tooltipOverlay: some View {
+        let shown = previewTooltip.map { ($0.mode, $0.opacity) }
+            ?? (tooltip ?? (focused ? mode : nil)).map { ($0, 1.0) }
+        if let (candidate, opacity) = shown {
+            ModeTooltip(mode: candidate)
+                .fixedSize()
+                .opacity(opacity)
+                // Just under the pill, settling 2 pt down as it fades in.
+                .offset(y: Self.size.height + Theme.Spacing.xxs - (traits.reduceMotion ? 0 : (1 - opacity) * 2))
+                .transition(.opacity)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 
-/// The switch's track: recessed into the glass (a dark fill and a faint rim), solid under Reduce
+/// The pill's track: recessed into the glass (a dark fill and a faint rim), solid under Reduce
 /// Transparency, a stronger rim under Increase Contrast.
 struct ModeSwitchTrack: View {
     private let traits = DesignTraits()
@@ -159,69 +193,70 @@ struct ModeSwitchTrack: View {
     }
 }
 
-/// The thumb: a small piece of lit glass, its rim catching the light at the top, resting on a soft
-/// contact shadow. Solid under Reduce Transparency; a bright rim under Increase Contrast.
+/// The thumb: a small piece of lit glass, its rim catching the light at the top, on a soft contact
+/// shadow. `agentTint` (0…1) lays the agent colour over it: 1 in Coder, 0 in Timer.
 struct ModeSwitchThumb: View {
+    var agentTint: Double
     private let traits = DesignTraits()
 
     var body: some View {
         let shape = Capsule(style: .continuous)
-        Group {
+        ZStack {
             if traits.reduceTransparency {
                 shape.fill(Color(hex: 0x3A414C))
+                shape.fill(Color(hex: 0x3E4796)).opacity(agentTint)
             } else {
                 shape.fill(Color.white.opacity(traits.increaseContrast ? 0.22 : 0.15))
-                    .overlay(shape.fill(LinearGradient(colors: [Color.white.opacity(0.10), .clear],
-                                                       startPoint: .top, endPoint: .center)))
+                shape.fill(Theme.Colors.indigo.opacity(traits.increaseContrast ? 0.62 : 0.48)).opacity(agentTint)
+                shape.fill(LinearGradient(colors: [Color.white.opacity(0.12), .clear], startPoint: .top, endPoint: .center))
             }
         }
         .overlay(shape.strokeBorder(rim, lineWidth: 1))
-        .shadow(color: .black.opacity(traits.reduceTransparency ? 0.0 : 0.30), radius: 2, y: 1)
+        .shadow(color: .black.opacity(traits.reduceTransparency ? 0 : 0.30), radius: 2, y: 1)
     }
 
     private var rim: AnyShapeStyle {
         if traits.increaseContrast { return AnyShapeStyle(Color.white.opacity(0.60)) }
-        return AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.34), Color.white.opacity(0.08)],
+        return AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.36), Color.white.opacity(0.08)],
                                             startPoint: .top, endPoint: .bottom))
     }
 }
 
-/// The one line under the switch: what the current mode does. It cross-fades when the mode changes.
-/// `previewTimerMix` (films only) draws both lines at once, 0 = Coder's … 1 = Timer's.
-public struct ModeCaption: View {
+/// The pill's tooltip, in the design system's own style: a small dark glass card with the mode's
+/// name in bold and its one sentence ("**Coder** · Breaks wait for your agent to start working.").
+public struct ModeTooltip: View {
     private let mode: PopoverModel.Mode
-    private let previewTimerMix: Double?
     private let traits = DesignTraits()
 
-    public init(mode: PopoverModel.Mode, previewTimerMix: Double? = nil) {
-        self.mode = mode
-        self.previewTimerMix = previewTimerMix
-    }
+    public init(mode: PopoverModel.Mode) { self.mode = mode }
 
     public var body: some View {
-        ZStack(alignment: .leading) {
-            if let mix = previewTimerMix {
-                Text(PopoverModel.Mode.coder.caption).opacity(1 - mix)
-                Text(PopoverModel.Mode.timer.caption).opacity(mix)
-            } else {
-                Text(mode.caption)
-                    .id(mode)
-                    .transition(.opacity)
-            }
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.tooltip, style: .continuous)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: mode.symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(mode == .coder ? Theme.Colors.indigoLight : Color.white.opacity(0.85))
+                .accessibilityHidden(true)
+            (Text(mode.title).font(Theme.Typography.bodySemibold).foregroundColor(.white)
+                + Text(" · ").foregroundColor(Color.white.opacity(traits.secondaryOpacity))
+                + Text(mode.caption).foregroundColor(Theme.Colors.white(traits.increaseContrast ? .title : .body)))
+                .font(Theme.Typography.detail)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .font(Theme.Typography.detail)
-        .foregroundStyle(Color.white.opacity(traits.secondaryOpacity))
-        .lineLimit(1)
-        .minimumScaleFactor(11.0 / 12.0)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(traits.animation(.subtitleSwap), value: mode)
-        // The switch's value already says it.
-        .accessibilityHidden(true)
+        .frame(maxWidth: Theme.Layout.modeTooltipMaxWidth, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background {
+            shape.fill(traits.reduceTransparency ? Theme.Colors.solidPopup : Color(hex: 0x262B35).opacity(0.97))
+                .overlay(shape.strokeBorder(Color.white.opacity(traits.increaseContrast ? 0.45 : 0.14), lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+        }
+        .environment(\.colorScheme, .dark)
     }
 }
 
 /// Shows its content at `fraction` (0…1) of its height, from the top, clipped: the Agents section
-/// folding away under the mode switch. Animatable, so the popover's height follows the spring
+/// folding away as the mode changes. Animatable, so the popover's height follows the spring
 /// instead of jumping.
 public struct FoldLayout: Layout {
     public var fraction: CGFloat
@@ -246,22 +281,25 @@ public struct FoldLayout: Layout {
     }
 }
 
-/// Films only: the mode switch caught mid-motion, as a pure function of the film's time.
+/// Films and snapshots only: the mode pill caught mid-motion, as a pure function of time.
 public struct ModeMotionPreview: Equatable, Sendable {
     /// The thumb, 0 (Coder) … 1 (Timer).
     public var position: Double
-    /// The caption, 0 (Coder's line) … 1 (Timer's line).
-    public var captionMix: Double
     /// Coder mode's sections, 0 (folded away) … 1 (open).
     public var fold: Double
-    /// The position under the pointer, if any.
+    /// The segment under the pointer, if any.
     public var hover: PopoverModel.Mode?
+    /// The tooltip showing, if any, and how far it has faded in.
+    public var tooltip: PopoverModel.Mode?
+    public var tooltipOpacity: Double
 
-    public init(position: Double, captionMix: Double, fold: Double, hover: PopoverModel.Mode? = nil) {
+    public init(position: Double, fold: Double, hover: PopoverModel.Mode? = nil,
+                tooltip: PopoverModel.Mode? = nil, tooltipOpacity: Double = 1) {
         self.position = position
-        self.captionMix = captionMix
         self.fold = fold
         self.hover = hover
+        self.tooltip = tooltip
+        self.tooltipOpacity = tooltipOpacity
     }
 }
 
@@ -270,7 +308,7 @@ private struct ModeMotionPreviewKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Films: the mode switch mid-motion (nil in the app).
+    /// Films and snapshots: the mode pill at a fixed moment (nil in the app).
     public var modeMotionPreview: ModeMotionPreview? {
         get { self[ModeMotionPreviewKey.self] }
         set { self[ModeMotionPreviewKey.self] = newValue }

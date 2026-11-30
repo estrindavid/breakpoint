@@ -917,13 +917,14 @@ flow_timer_mode() {
   # Coder mode off (Timer, SPEC §2.5): agents never time a break; a pause in typing offers it.
   flow "timer mode: coder mode off" timermode
   expect "an existing user's settings keep Coder mode" "$(q .mode)" "coder"
+  expect "the pill's tooltip says what Coder does" "$(q .popover.mode.tooltip)" "Coder · Breaks wait for your agent to start working."
   emit agentStarted --source claude-code --session s1 --cwd /work/alpha
   expect "Coder mode: the popover lists the agent" "$(q '.popover.agents | join(",")')" "alpha"
   emit agentFinished --source claude-code --session s1
   dbg settings '{"coderMode": false}'
   expect "debug state shows the mode" "$(q '"\(.mode) \(.settings.coderMode)"')" "timer false"
-  expect "the popover's switch says Timer" "$(q .popover.mode.title)" "Timer"
-  expect "its caption says what it does" "$(q .popover.mode.caption)" "Breaks come when due, at a pause in typing."
+  expect "the popover's pill shows Timer, with the timer glyph" "$(q '"\(.popover.mode.title) \(.popover.mode.symbol)"')" "Timer timer"
+  expect "its tooltip says what it does" "$(q .popover.mode.tooltip)" "Timer · Breaks come when due, at a pause in typing."
   expect "the popover has no agents" "$(q .popover.agents)" "null"
   expect "the setting is saved" "$(jq -r .coderMode "$BREAKPOINT_HOME/$DATA_REL/settings.json")" "false"
   # A stretch is due (50.8 min of 50), well below 1.5 × its cadence.

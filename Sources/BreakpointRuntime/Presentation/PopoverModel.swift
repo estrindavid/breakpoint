@@ -115,7 +115,7 @@ public enum PopoverModel {
 
     // MARK: Mode (Coder / Timer)
 
-    /// The two positions of the mode switch in the popover's main panel (SPEC §3.8), first to last.
+    /// The two segments of the mode pill in the popover's top bar (SPEC §3.8), first to last.
     public enum Mode: CaseIterable, Equatable, Sendable {
         case coder, timer
 
@@ -126,7 +126,7 @@ public enum PopoverModel {
         public var title: String { self == .coder ? "Coder" : "Timer" }
         /// The position's glyph (an SF Symbol name; Windows maps it in `Glyphs`).
         public var symbol: String { self == .coder ? "terminal" : "timer" }
-        /// One line under the switch: what this mode does, in plain words.
+        /// What this mode does, in plain words (the pill's tooltip, VoiceOver, debug state).
         public var caption: String {
             self == .coder ? "Breaks wait for your agent to start working." : "Breaks come when due, at a pause in typing."
         }
@@ -135,6 +135,9 @@ public enum PopoverModel {
     }
 
     public static func mode(_ state: AppState) -> Mode { Mode(coderMode: state.settings.coderMode) }
+
+    /// The pill's tooltip and `.help`: "Coder · Breaks wait for your agent to start working."
+    public static func modeTooltip(_ mode: Mode) -> String { "\(mode.title) · \(mode.caption)" }
 
     /// The switch's name for VoiceOver; its value is the position's title.
     public static let modeAccessibilityLabel = "Break timing"

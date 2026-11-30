@@ -571,11 +571,12 @@ final class DebugHarness {
                               "tourStatus": c.settings.tourStatus.rawValue,
                               "showHints": c.settings.showHints,
                               "stepTick": c.settings.stepTick]
-        // What the popover's main panel shows: the mode switch and, in Coder mode only, the agents.
+        // What the popover shows: the mode pill (its tooltip) and, in Coder mode only, the agents.
         let mode = PopoverModel.mode(c.state)
         object["popover"] = ["open": c.popoverOpen, "hint": c.popoverHint ?? NSNull(),
                              "closedBy": c.popoverClosedBy?.rawValue ?? NSNull(),
-                             "mode": ["title": mode.title, "caption": mode.caption],
+                             "mode": ["title": mode.title, "symbol": mode.symbol, "caption": mode.caption,
+                                      "tooltip": PopoverModel.modeTooltip(mode)],
                              "agents": PopoverModel.showsAgents(c.state)
                                  ? PopoverModel.agentRows(c.state).map(\.title) as Any : NSNull()] as [String: Any]
         object["hints"] = ["show": c.settings.showHints, "known": c.settings.hintsSeen.map(\.rawValue),
