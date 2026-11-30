@@ -4,12 +4,15 @@ import Foundation
 /// (SPEC §2.5). Deterministic: a value type whose only state is what it already raised.
 ///
 /// Contract:
-/// - `longCommand`: once per `RunningCommand`, when it has run ≥ `Timing.longCommandDelay` and its
-///   command name is not in `CommandDenylist`. Source `.shell`, session = shell PID,
-///   `commandName` = the command.
-/// - `typingPause`: when strict mode is off, the user is present, no break surface is showing,
-///   the last key press was ≥ `Timing.typingPauseQuiet` ago, and some kind's timer is
-///   ≥ 1.5 × its cadence. At most one per continuous typing pause: re-armed only after a key press
+/// - `longCommand`: in Coder mode only, once per `RunningCommand`, when it has run
+///   ≥ `Timing.longCommandDelay` and its command name is not in `CommandDenylist`. Source `.shell`,
+///   session = shell PID, `commandName` = the command. In Timer mode commands are still tracked
+///   (switching back is instant) but raise nothing; a command that passed the delay meanwhile does
+///   not raise one later either.
+/// - `typingPause`: when the user is present, no break surface is showing, the last key press was
+///   ≥ `Timing.typingPauseQuiet` ago, and, in Coder mode, strict mode is off and some kind's timer
+///   is ≥ 1.5 × its cadence; in Timer mode, some kind's timer is ≥ its cadence (strict mode does
+///   not apply). At most one per continuous typing pause: re-armed only after a key press
 ///   (`input.secondsSinceKey` drops below the quiet threshold, or the last key press moved
 ///   between two evaluations).
 /// - Called on every coordinator tick; returns only new opportunities.
@@ -37,11 +40,13 @@ public struct OpportunityDetector: Equatable, Sendable {
         // longCommand
         let live = Set(snapshot.commands.map(Self.key))
         raisedCommands.formIntersection(live)
+        let coderMode = snapshot.settings.coderMode
         for command in snapshot.commands.sorted(by: { $0.startedAt < $1.startedAt }) {
             let key = Self.key(command)
             guard !raisedCommands.contains(key), !CommandDenylist.contains(command.command),
                   command.elapsed(at: now) >= Timing.longCommandDelay else { continue }
             raisedCommands.insert(key)
+            guard coderMode else { continue }
             found.append(Opportunity(kind: .longCommand, source: .shell, sessionID: command.shellPID,
                                      commandName: command.command, createdAt: now))
         }
@@ -54,9 +59,11 @@ public struct OpportunityDetector: Equatable, Sendable {
         if input.secondsSinceKey < Timing.typingPauseQuiet || pressedSinceLastLook {
             typingPauseRaised = false
         }
+        let allowed = coderMode
+            ? !snapshot.settings.strictAgentOnly && Self.isWellOverdue(snapshot.timers, cadence: snapshot.settings.cadence)
+            : Self.isDue(snapshot.timers, cadence: snapshot.settings.cadence, factor: 1)
         if !typingPauseRaised, input.secondsSinceKey >= Timing.typingPauseQuiet,
-           !snapshot.settings.strictAgentOnly, !snapshot.presence.isAway, !snapshot.surfaceVisible,
-           Self.isWellOverdue(snapshot.timers, cadence: snapshot.settings.cadence) {
+           !snapshot.presence.isAway, !snapshot.surfaceVisible, allowed {
             typingPauseRaised = true
             found.append(Opportunity(kind: .typingPause, createdAt: now))
         }
@@ -65,8 +72,12 @@ public struct OpportunityDetector: Equatable, Sendable {
 
     /// Some kind's timer is ≥ 1.5 × its cadence.
     static func isWellOverdue(_ timers: TimerState, cadence: Cadence) -> Bool {
-        let factor = Timing.typingPauseCadenceFactor
-        return timers.screenTime >= cadence.eyesEvery * factor || timers.stillTime >= cadence.moveEvery * factor
+        isDue(timers, cadence: cadence, factor: Timing.typingPauseCadenceFactor)
+    }
+
+    /// Some kind's timer is ≥ `factor` × its cadence.
+    static func isDue(_ timers: TimerState, cadence: Cadence, factor: Double) -> Bool {
+        timers.screenTime >= cadence.eyesEvery * factor || timers.stillTime >= cadence.moveEvery * factor
     }
 
     static func key(_ command: RunningCommand) -> String {
