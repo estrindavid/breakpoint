@@ -7,7 +7,9 @@ import BreakpointRuntime
 /// The popover root: 320 pt wide, dark in both modes. Top to bottom: top bar with the gear menu;
 /// status (44 pt still-time ring, caption, big rolling number, one detail line; paused: "until
 /// 15:30" or nothing); actions (Take a break ▾ · Pause ▾, or Resume now); the decision line while
-/// undoable; agents (≤ 4 rows, then "+N more"); all-time totals; a footer naming the connected tools.
+/// undoable; the mode switch (Coder / Timer) with its caption; in Coder mode, agents (≤ 4 rows,
+/// then "+N more"); all-time totals; in Coder mode, a footer naming the connected tools. Switching
+/// mode folds the agents and the footer away (or opens them) under the switch, which never moves.
 public struct PopoverView: View {
     @ObservedObject private var state: AppState
     private let actions: AppActions
@@ -35,6 +37,9 @@ public struct PopoverView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             topBar
+            if let line = designSlots?.underHeader {
+                line.frame(maxWidth: .infinity, alignment: .trailing)
+            }
             statusBlock
                 .tourSpotlight(.status, tour: popoverTour)
                 .padding(.top, Theme.Spacing.xs)
@@ -46,15 +51,26 @@ public struct PopoverView: View {
                     .padding(.top, Theme.Spacing.s)
                     .transition(.opacity)
             }
-            agentsSection
-                .tourSpotlight(nil, tour: popoverTour)
-                .padding(.top, Theme.Spacing.l)
+            if let panel = designSlots?.panel {
+                panel.padding(.top, Theme.Spacing.m)
+            } else if designSlots == nil {
+                modeSection
+                    .tourSpotlight(nil, tour: popoverTour)
+                    .padding(.top, Theme.Spacing.m)
+            }
+            folding {
+                agentsSection
+                    .tourSpotlight(nil, tour: popoverTour)
+                    .padding(.top, Theme.Spacing.l)
+            }
             totalsSection
                 .tourSpotlight(.totals, tour: popoverTour)
-                .padding(.top, Theme.Spacing.m)
-            footer
-                .tourSpotlight(nil, tour: popoverTour)
-                .padding(.top, Theme.Spacing.m)
+                .padding(.top, showsAgents ? Theme.Spacing.m : Theme.Spacing.l)
+            folding {
+                footer
+                    .tourSpotlight(nil, tour: popoverTour)
+                    .padding(.top, Theme.Spacing.m)
+            }
             if let tour = popoverTour {
                 TourPopoverStrip(tour: tour, actions: actions)
                     .padding(.top, Theme.Spacing.m)
@@ -78,6 +94,43 @@ public struct PopoverView: View {
         .environment(\.colorScheme, .dark)
         .animation(traits.animation(.popupOutAction), value: state.undoableDecision?.id)
         .animation(traits.animation(.subtitleSwap), value: popoverTour)
+        .animation(traits.animation(.modeFold), value: state.settings.coderMode)
+    }
+
+    /// Design review only: other placements of the mode switch, drawn by the snapshot tool.
+    @Environment(\.popoverModeDesignSlots) private var designSlots
+    /// Films only: the switch mid-motion (thumb, caption, fold).
+    @Environment(\.modeMotionPreview) private var motionPreview
+
+    private var showsAgents: Bool { PopoverModel.showsAgents(state) }
+
+    /// Content that only Coder mode shows: folds away under the switch (or opens) as the mode
+    /// changes, so the popover's height follows the spring and the switch above never moves.
+    private func folding(@ViewBuilder _ content: () -> some View) -> some View {
+        let open = motionPreview.map { CGFloat($0.fold) } ?? (showsAgents ? 1 : 0)
+        return FoldLayout(fraction: open) {
+            content()
+        }
+        .clipped()
+        .opacity(open)
+        .allowsHitTesting(showsAgents)
+        .accessibilityHidden(!showsAgents)
+    }
+
+    // MARK: Mode
+
+    /// The mode switch and the one line under it (SPEC §3.8).
+    private var modeSection: some View {
+        let mode = PopoverModel.mode(state)
+        return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            PopoverFocusRing(item: .mode, commands: commands) {
+                ModeSwitch(mode: mode, previewPosition: motionPreview?.position, previewHover: motionPreview?.hover) { chosen in
+                    commands.setMode(chosen)
+                }
+            }
+            ModeCaption(mode: mode, previewTimerMix: motionPreview?.captionMix)
+                .padding(.horizontal, 4)
+        }
     }
 
     /// The tour, while it names the popover's parts (SPEC §3.12).
@@ -96,6 +149,7 @@ public struct PopoverView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(traits.secondaryOpacity))
             Spacer(minLength: 0)
+            if let header = designSlots?.header { header }
             PopoverIconButton(systemImage: "gearshape", label: "Breakpoint menu", item: .gear, commands: commands)
                 .tourSpotlight(.gear, tour: popoverTour)
         }
@@ -396,6 +450,38 @@ public struct PopoverView: View {
         }
         .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Design review hooks (snapshots and films)
+
+/// Other placements of the mode switch, for design review only: the snapshot tool draws them into
+/// these slots. Nothing in the app sets them.
+public struct PopoverModeDesignSlots {
+    /// In the top bar, before the gear.
+    public var header: AnyView?
+    /// One line just under the top bar, at its trailing edge.
+    public var underHeader: AnyView?
+    /// In the main panel, where the switch normally sits (nil: nothing there).
+    public var panel: AnyView?
+
+    public init(header: AnyView? = nil, underHeader: AnyView? = nil, panel: AnyView? = nil) {
+        self.header = header
+        self.underHeader = underHeader
+        self.panel = panel
+    }
+}
+
+private struct PopoverModeDesignSlotsKey: EnvironmentKey {
+    static let defaultValue: PopoverModeDesignSlots? = nil
+}
+
+
+extension EnvironmentValues {
+    /// Design review: other placements of the mode switch (nil in the app).
+    public var popoverModeDesignSlots: PopoverModeDesignSlots? {
+        get { self[PopoverModeDesignSlotsKey.self] }
+        set { self[PopoverModeDesignSlotsKey.self] = newValue }
     }
 }
 

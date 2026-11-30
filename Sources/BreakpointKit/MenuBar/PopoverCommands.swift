@@ -9,7 +9,7 @@ import BreakpointRuntime
 
 /// The controls of the popover that take part in keyboard navigation (← → / Tab, Return, Space).
 enum PopoverFocusItem: Hashable, CaseIterable {
-    case takeBreak, pause, resume, undo, connect, gear
+    case takeBreak, pause, resume, undo, mode, connect, gear
 }
 
 /// Commands and keyboard state for the popover.
@@ -36,7 +36,8 @@ final class PopoverCommands: ObservableObject {
     func items() -> [PopoverFocusItem] {
         var items: [PopoverFocusItem] = state.status.isPaused ? [.resume, .takeBreak] : [.takeBreak, .pause]
         if state.undoableDecision != nil { items.append(.undo) }
-        if PopoverModel.showsConnectPrompt(state) { items.append(.connect) }
+        items.append(.mode)
+        if PopoverModel.showsAgents(state), PopoverModel.showsConnectPrompt(state) { items.append(.connect) }
         items.append(.gear)
         return items
     }
@@ -64,9 +65,16 @@ final class PopoverCommands: ObservableObject {
         case .pause: popUp(pauseMenu(), from: .pause)
         case .resume: actions.resume()
         case .undo: actions.undoLastDecision()
+        case .mode: setMode(PopoverModel.mode(state).toggled)
         case .connect: openSettings(.integrations)
         case .gear: popUp(gearMenu(), from: .gear)
         }
+    }
+
+    /// Coder or Timer (SPEC §3.8): takes effect at once; the popover stays open.
+    func setMode(_ mode: PopoverModel.Mode) {
+        guard mode != PopoverModel.mode(state) else { return }
+        actions.updateSettings { $0.coderMode = mode.isCoder }
     }
 
     func openSettings(_ pane: SettingsPane? = nil) {

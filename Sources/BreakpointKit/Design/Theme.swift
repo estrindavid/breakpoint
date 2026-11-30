@@ -293,6 +293,9 @@ public enum Theme {
         /// the height of a figure's number line.
         public static let popoverTotalsMovingColumn: CGFloat = 114
         public static let popoverTotalsNumberHeight: CGFloat = 32
+        /// The mode switch (Coder / Timer, §3.8): a full-width capsule, its thumb inset 2 pt.
+        public static let modeSwitchHeight: CGFloat = 30
+        public static let modeSwitchThumbInset: CGFloat = 2
         // Settings (§3.9)
         public static let settingsDefaultSize = CGSize(width: 860, height: 770)
         public static let settingsMinimumSize = CGSize(width: 720, height: 560)
