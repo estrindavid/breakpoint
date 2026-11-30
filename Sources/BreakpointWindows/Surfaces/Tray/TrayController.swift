@@ -338,6 +338,7 @@ final class TrayController: SurfaceController {
         handlers.resume = { [actions] in actions.resume() }
         handlers.undo = { [actions] in actions.undoLastDecision() }
         handlers.connect = { [weak self] in self?.openSettings(.integrations) }
+        handlers.setCoderMode = { [actions] on in actions.updateSettings { $0.coderMode = on } }
         handlers.menu = { [weak self, weak window] anchor in
             guard let self, let window else { return }
             self.menu([

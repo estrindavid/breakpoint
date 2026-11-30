@@ -7,7 +7,9 @@ import Foundation
 ///
 /// Top to bottom: the top bar (mark, name, menu button); the status block (ring, caption, big
 /// value, detail, "Why not now?"); Take a break ▾ / Pause ▾ (or Resume now); the automatic
-/// decision with Undo; Agents; all-time totals; the footer; the tour's strip or the first-use hint.
+/// decision with Undo; the mode switch (Coder / Timer) and its caption; in Coder mode, Agents;
+/// all-time totals; in Coder mode, the footer; the tour's strip or the first-use hint. The switch
+/// is two capsules here, without the macOS thumb's slide.
 @MainActor
 public enum FlyoutView {
     public static let width: Float = Theme.Size.popoverWidth
@@ -23,6 +25,8 @@ public enum FlyoutView {
         public var resume: () -> Void = {}
         public var undo: () -> Void = {}
         public var connect: () -> Void = {}
+        /// Coder mode on (true) or off (Timer), from the mode switch.
+        public var setCoderMode: (Bool) -> Void = { _ in }
         public var menu: (RectF) -> Void = { _ in }
         /// The tour's strip (SPEC §3.12) when the tour names the popover's parts; draws at the
         /// given origin and width and returns its height (nil canvas: measure only).
@@ -134,71 +138,93 @@ public enum FlyoutView {
             y += height
         }
 
-        // Agents.
-        y += Theme.Spacing.l
-        canvas?.text("Agents", at: PointF(x: x + 4, y: y), style: TextStyle(size: 12, weight: 600), secondary)
-        y += 16 + 6
-        let rows = PopoverModel.agentRows(state)
-        let visible = Array(rows.prefix(maxAgentRows))
-        let cardTop = y
-        var cardHeight: Float
-        if rows.isEmpty {
-            if PopoverModel.showsConnectPrompt(state) {
-                cardHeight = connectPrompt(canvas, controls, at: PointF(x: x, y: y), width: inner, handlers: handlers, measureOnly: true)
-            } else {
-                let text = "No agent is running. Runs show up here as they start."
-                cardHeight = max(agentRowHeight, Canvas.measure(text, style: Theme.Typography.detailWrapped, width: inner - 24).height + 12)
+        // The mode switch: Coder / Timer, and what the current one does.
+        y += Theme.Spacing.m
+        let mode = PopoverModel.mode(state)
+        if let canvas, let controls {
+            for (index, candidate) in PopoverModel.Mode.allCases.enumerated() {
+                let rect = RectF(x: x + Float(index) * (half + Theme.Spacing.xs), y: y, width: half, height: Theme.Size.buttonHeight)
+                controls.button(canvas, id: "mode-\(candidate.title)", rect, candidate.title,
+                                role: candidate == mode ? .primary : .quiet) {
+                    if candidate != mode { handlers.setCoderMode(candidate.isCoder) }
+                }
             }
-        } else {
-            cardHeight = Float(visible.count) * agentRowHeight + Float(max(0, visible.count - 1))
-            if rows.count > visible.count { cardHeight += 1 + 28 }
         }
-        if let canvas {
-            let card = RectF(x: x, y: cardTop, width: inner, height: cardHeight)
-            Chrome.insetCard(canvas, card)
+        y += Theme.Size.buttonHeight + Theme.Spacing.xs
+        let modeCaptionSize = Canvas.measure(mode.caption, style: Theme.Typography.detailWrapped, width: inner - 8)
+        canvas?.text(mode.caption, at: PointF(x: x + 4, y: y), width: inner - 8, style: Theme.Typography.detailWrapped, secondary)
+        y += modeCaptionSize.height
+
+        // Agents (Coder mode only).
+        let showsAgents = PopoverModel.showsAgents(state)
+        if showsAgents {
+            y += Theme.Spacing.l
+            canvas?.text("Agents", at: PointF(x: x + 4, y: y), style: TextStyle(size: 12, weight: 600), secondary)
+            y += 16 + 6
+            let rows = PopoverModel.agentRows(state)
+            let visible = Array(rows.prefix(maxAgentRows))
+            let cardTop = y
+            var cardHeight: Float
             if rows.isEmpty {
                 if PopoverModel.showsConnectPrompt(state) {
-                    _ = connectPrompt(canvas, controls, at: PointF(x: x, y: y), width: inner, handlers: handlers, measureOnly: false)
+                    cardHeight = connectPrompt(canvas, controls, at: PointF(x: x, y: y), width: inner, handlers: handlers, measureOnly: true)
                 } else {
-                    canvas.text("No agent is running. Runs show up here as they start.", in: card.insetBy(12, 0),
-                                style: Theme.Typography.detailWrapped, secondary)
+                    let text = "No agent is running. Runs show up here as they start."
+                    cardHeight = max(agentRowHeight, Canvas.measure(text, style: Theme.Typography.detailWrapped, width: inner - 24).height + 12)
                 }
             } else {
-                var ry = cardTop
-                for (index, row) in visible.enumerated() {
-                    if index > 0 {
+                cardHeight = Float(visible.count) * agentRowHeight + Float(max(0, visible.count - 1))
+                if rows.count > visible.count { cardHeight += 1 + 28 }
+            }
+            if let canvas {
+                let card = RectF(x: x, y: cardTop, width: inner, height: cardHeight)
+                Chrome.insetCard(canvas, card)
+                if rows.isEmpty {
+                    if PopoverModel.showsConnectPrompt(state) {
+                        _ = connectPrompt(canvas, controls, at: PointF(x: x, y: y), width: inner, handlers: handlers, measureOnly: false)
+                    } else {
+                        canvas.text("No agent is running. Runs show up here as they start.", in: card.insetBy(12, 0),
+                                    style: Theme.Typography.detailWrapped, secondary)
+                    }
+                } else {
+                    var ry = cardTop
+                    for (index, row) in visible.enumerated() {
+                        if index > 0 {
+                            canvas.fill(RectF(x: x + 12, y: ry, width: inner - 12, height: 1), Colour.white.opacity(0.07))
+                            ry += 1
+                        }
+                        agentRow(canvas, row, RectF(x: x, y: ry, width: inner, height: agentRowHeight), now: state.now)
+                        ry += agentRowHeight
+                    }
+                    if rows.count > visible.count {
                         canvas.fill(RectF(x: x + 12, y: ry, width: inner - 12, height: 1), Colour.white.opacity(0.07))
                         ry += 1
+                        canvas.text("+\(rows.count - visible.count) more", in: RectF(x: x + 12 + 20 + 10, y: ry, width: inner - 42, height: 28),
+                                    style: Theme.Typography.detail, secondary)
                     }
-                    agentRow(canvas, row, RectF(x: x, y: ry, width: inner, height: agentRowHeight), now: state.now)
-                    ry += agentRowHeight
-                }
-                if rows.count > visible.count {
-                    canvas.fill(RectF(x: x + 12, y: ry, width: inner - 12, height: 1), Colour.white.opacity(0.07))
-                    ry += 1
-                    canvas.text("+\(rows.count - visible.count) more", in: RectF(x: x + 12 + 20 + 10, y: ry, width: inner - 42, height: 28),
-                                style: Theme.Typography.detail, secondary)
                 }
             }
+            y += cardHeight
         }
-        y += cardHeight
 
         // Totals.
-        y += Theme.Spacing.m
+        y += showsAgents ? Theme.Spacing.m : Theme.Spacing.l
         y += totals(canvas, state, at: PointF(x: x, y: y), width: inner)
 
-        // Footer.
-        y += Theme.Spacing.m
-        let footer = PopoverModel.footer(state)
-        if let canvas {
-            var fx = x + 4
-            if let tone = footer.tone {
-                StatusDot.draw(canvas, centre: PointF(x: fx + 3, y: y + 7), diameter: 6, tone: tone, style: tone == .mint ? .filled : .hollow)
-                fx += 12
+        // Footer (Coder mode only).
+        if showsAgents {
+            y += Theme.Spacing.m
+            let footer = PopoverModel.footer(state)
+            if let canvas {
+                var fx = x + 4
+                if let tone = footer.tone {
+                    StatusDot.draw(canvas, centre: PointF(x: fx + 3, y: y + 7), diameter: 6, tone: tone, style: tone == .mint ? .filled : .hollow)
+                    fx += 12
+                }
+                canvas.text(footer.text, at: PointF(x: fx, y: y), width: inner - (fx - x), style: TextStyle(size: 11), secondary)
             }
-            canvas.text(footer.text, at: PointF(x: fx, y: y), width: inner - (fx - x), style: TextStyle(size: 11), secondary)
+            y += 15
         }
-        y += 15
 
         // The tour's strip, or the first-use hint.
         let tourOnPopover = state.tour.map { $0.step == .popover } ?? false
